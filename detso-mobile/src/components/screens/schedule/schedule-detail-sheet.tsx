@@ -20,7 +20,7 @@ import { useSchedule, useDeleteSchedule, useCompleteSchedule } from '@/src/featu
 import { useUpdateTicketStatus } from '@/src/features/ticket/hooks';
 import { showToast } from '@/src/components/global/toast';
 import { showErrorToast } from '@/src/lib/api-error';
-import { appendFormDataFile } from '@/src/lib/form-data';
+import { appendFormDataFile, appendFormDataFiles } from '@/src/lib/form-data';
 
 import { Schedule } from '@/src/lib/types';
 import { formatScheduleTime, getScheduleStatusVariant } from '@/src/lib/schedule-utils';
@@ -53,14 +53,14 @@ function ScheduleDetailSheetInner(
   const completeSchedule = useCompleteSchedule();
 
   // Complete schedule state
-  const [photo, setPhoto] = useState<string | null>(null);
+  const [photos, setPhotos] = useState<string[]>([]);
   const [notes, setNotes] = useState('');
   const [isCompleting, setIsCompleting] = useState(false);
 
   // Reset state when schedule changes
   useEffect(() => {
     if (schedule) {
-      setPhoto(null);
+      setPhotos([]);
       setNotes('');
     }
   }, [schedule?.id]);
@@ -95,8 +95,8 @@ function ScheduleDetailSheetInner(
           formData.append('description', notes.trim());
         }
 
-        if (photo) {
-          appendFormDataFile(formData, 'image', photo, `schedule-${schedule.ticket_id}`);
+        if (photos.length > 0) {
+          appendFormDataFiles(formData, 'images', photos, `schedule-${schedule.ticket_id}`);
         }
 
         await updateTicketStatus.mutateAsync({
@@ -115,8 +115,8 @@ function ScheduleDetailSheetInner(
           formData.append('notes', notes.trim());
         }
 
-        if (photo) {
-          appendFormDataFile(formData, 'image', photo, `schedule-${schedule.id}`);
+        if (photos[0]) {
+          appendFormDataFile(formData, 'image', photos[0], `schedule-${schedule.id}`);
         }
 
         await completeSchedule.mutateAsync({
@@ -135,7 +135,7 @@ function ScheduleDetailSheetInner(
     } finally {
       setIsCompleting(false);
     }
-  }, [schedule, photo, notes, t, updateTicketStatus, completeSchedule, dismissSheet, onSuccess]);
+  }, [schedule, photos, notes, t, updateTicketStatus, completeSchedule, dismissSheet, onSuccess]);
 
   const handleEdit = useCallback(() => {
     if (schedule) {
@@ -341,8 +341,8 @@ function ScheduleDetailSheetInner(
             <View className="mt-4">
               <CompleteScheduleSection
                 schedule={schedule}
-                photo={photo}
-                setPhoto={setPhoto}
+                photos={photos}
+                setPhotos={setPhotos}
                 notes={notes}
                 setNotes={setNotes}
                 onComplete={handleComplete}

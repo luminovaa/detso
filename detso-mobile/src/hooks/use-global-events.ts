@@ -9,6 +9,7 @@ import { scheduleKeys } from '@/src/features/schedule/hooks';
 import { tenantKeys } from '@/src/features/tenant/hooks';
 import { userKeys } from '@/src/features/user/hooks';
 import { serviceKeys } from '@/src/features/connection-service/hooks';
+import { projectKeys } from '@/src/features/project/hooks';
 
 /**
  * Mount this once in the root layout.
@@ -72,6 +73,22 @@ export function useGlobalEvents() {
   useEventBus(EVENTS.PACKAGE.DELETED, () => {
     qc.invalidateQueries({ queryKey: serviceKeys.lists() });
     qc.invalidateQueries({ queryKey: dashboardKeys.all });
+  });
+
+  // ── Project events ─────────────────────────────────────────────
+  useEventBus(EVENTS.PROJECT.CREATED, () => {
+    qc.invalidateQueries({ queryKey: projectKeys.lists() });
+  });
+
+  useEventBus(EVENTS.PROJECT.UPDATED, (data) => {
+    qc.invalidateQueries({ queryKey: projectKeys.lists() });
+    if (data?.projectId) {
+      qc.invalidateQueries({ queryKey: projectKeys.detail(data.projectId) });
+    }
+  });
+
+  useEventBus(EVENTS.PROJECT.DELETED, () => {
+    qc.invalidateQueries({ queryKey: projectKeys.lists() });
   });
 
   // ── Tenant events ──────────────────────────────────────────────

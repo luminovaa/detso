@@ -3,6 +3,8 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 import { Request } from 'express';
+import { log } from './logger.config';
+import { InvalidFileTypeError } from '../utils/error-handler';
 
 interface UploadedFile {
     path: string;
@@ -65,7 +67,7 @@ const createStorage = (destination: string | ((req: Request, file: Express.Multe
 const createFileFilter = (allowedMimeTypes?: string[]) => {
     return (req: Request, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
         if (allowedMimeTypes && !allowedMimeTypes.includes(file.mimetype)) {
-            return cb(new Error(`File type not allowed. Allowed types: ${allowedMimeTypes.join(', ')}`));
+            return cb(new InvalidFileTypeError(allowedMimeTypes));
         }
         cb(null, true);
     };
@@ -94,6 +96,79 @@ export const getUploadedFileInfo = (file: Express.Multer.File, destination: stri
     };
 };
 
+/**
+ * Collects every Multer file attached to a request regardless of field key.
+ */
+export const extractAllRequestFiles = (req: Request): Express.Multer.File[] => {
+    const collected: Express.Multer.File[] = [];
+    if (req.file) {
+        collected.push(req.file);
+    }
+
+    const filesObj = req.files;
+    if (Array.isArray(filesObj)) {
+        collected.push(...filesObj);
+    } else if (filesObj && typeof filesObj === 'object') {
+        const record = filesObj as Record<string, Express.Multer.File[]>;
+        for (const list of Object.values(record)) {
+            if (Array.isArray(list)) {
+                collected.push(...list);
+            }
+        }
+    }
+
+    return collected;
+};
+
+/**
+ * Extracts all uploaded Multer files across single-file and multi-field uploads.
+ */
+export const extractMulterFiles = (
+    req: Request,
+    fieldNames: string[]
+): Express.Multer.File[] => {
+    const collected: Express.Multer.File[] = [];
+    if (req.file) {
+        collected.push(req.file);
+    }
+
+    const filesObj = req.files;
+    if (Array.isArray(filesObj)) {
+        collected.push(...filesObj);
+    } else if (filesObj && typeof filesObj === 'object') {
+        const record = filesObj as Record<string, Express.Multer.File[]>;
+        for (const name of fieldNames) {
+            if (Array.isArray(record[name])) {
+                collected.push(...record[name]);
+            }
+        }
+    }
+
+    return collected;
+};
+
+/**
+ * Maps Multer files into normalized storage path metadata.
+ */
+export const mapUploadedFiles = (
+    files: Express.Multer.File[],
+    destination: string
+): UploadedFile[] => files.map((file) => getUploadedFileInfo(file, destination));
+
+/**
+ * Safely deletes all uploaded Multer temporary files on validation or transaction failure.
+ */
+export const cleanupMulterFiles = async (files: Express.Multer.File[]): Promise<void> => {
+    if (files.length === 0) return;
+    await Promise.all(
+        files.map((file) =>
+            deleteFile(file.path).catch((err) =>
+                log.error('Gagal menghapus file sementara', { path: file.path, error: err })
+            )
+        )
+    );
+};
+
 export const deleteFile = (filePath: string): Promise<void> => {
     return new Promise((resolve, reject) => {
         const fullPath = path.isAbsolute(filePath) 
@@ -101,16 +176,15 @@ export const deleteFile = (filePath: string): Promise<void> => {
             : path.join(__dirname, '../..', filePath);
 
         if (!fs.existsSync(fullPath)) {
-            console.warn(`File not found: ${fullPath}`);
+            log.warn('File not found during delete', { fullPath });
             return resolve();
         }
 
         fs.unlink(fullPath, (err) => {
             if (err) {
-                console.error(`Failed to delete file: ${fullPath}`, err);
+                log.error('Failed to delete file', { fullPath, error: err });
                 return reject(err);
             }
-            console.log(`File deleted successfully: ${fullPath}`);
             resolve();
         });
     });

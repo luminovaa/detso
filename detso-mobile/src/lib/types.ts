@@ -172,6 +172,7 @@ export type TicketHistory = {
   action: TicketAction;
   description: string | null;
   image: string | null;
+  images?: string[];
   created_at: string;
   created_by: {
     id: string;
@@ -179,6 +180,65 @@ export type TicketHistory = {
     full_name: string | null;
     avatar: string | null;
   } | null;
+};
+
+// ─── Project Types ───────────────────────────────────────────────
+
+export type ProjectStatus = 'PLANNED' | 'IN_PROGRESS' | 'COMPLETED';
+
+export type ProjectPhoto = {
+  id: string;
+  photo_url: string;
+  uploaded_at: string;
+  uploader?: {
+    id: string;
+    username: string;
+    full_name: string | null;
+  } | null;
+};
+
+export type PaginationMeta = {
+  currentPage: number;
+  totalPages: number;
+  totalItems: number;
+  itemsPerPage: number;
+  hasNextPage: boolean;
+  hasPreviousPage: boolean;
+};
+
+export type ProjectListResponse = {
+  success: boolean;
+  message: string;
+  data: {
+    projects: Project[];
+    pagination: PaginationMeta;
+  };
+};
+
+export type ProjectDetailResponse = {
+  success: boolean;
+  message: string;
+  data: {
+    project: Project;
+  };
+};
+
+export type Project = {
+  id: string;
+  tenant_id: string;
+  created_by: string | null;
+  title: string;
+  description: string;
+  status: ProjectStatus;
+  created_at: string;
+  updated_at: string;
+  creator: {
+    id: string;
+    username: string;
+    full_name: string | null;
+    avatar: string | null;
+  } | null;
+  photos: ProjectPhoto[];
 };
 
 export type ScheduleStatus = 'SCHEDULED' | 'COMPLETED' | 'CANCELLED';

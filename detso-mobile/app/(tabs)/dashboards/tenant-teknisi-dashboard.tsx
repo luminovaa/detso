@@ -147,7 +147,7 @@ export default function TenantTeknisiDashboard() {
             </View>
 
             {/* Quick Actions (Flush 4-Tile Row) */}
-            <View className="flex-row gap-2.5 mb-5">
+            <View className="flex-row gap-2.5 mb-3">
               {[
                 {
                   key: 'customers',
@@ -192,6 +192,21 @@ export default function TenantTeknisiDashboard() {
                 </Pressable>
               ))}
             </View>
+
+            <Pressable
+              onPress={() => router.push('/all-menu')}
+              className="flex-row items-center justify-between bg-card border border-border rounded-2xl px-4 py-3 mb-5"
+            >
+              <View className="flex-row items-center gap-2.5">
+                <View className="w-8 h-8 rounded-lg bg-primary/10 items-center justify-center">
+                  <Ionicons name="grid-outline" size={18} color={colors.primary} />
+                </View>
+                <Text weight="semibold" className="text-xs text-foreground">
+                  {t('teknisiDashboard.allMenu')}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+            </Pressable>
 
             {/* (b) Horizontal 7-day strip */}
             <View className="flex-row gap-1.5 mb-5">

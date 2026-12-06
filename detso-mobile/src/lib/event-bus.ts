@@ -70,6 +70,13 @@ export const EVENTS = {
     REFRESH: 'service:refresh',
   },
 
+  PROJECT: {
+    CREATED: 'project:created',
+    UPDATED: 'project:updated',
+    DELETED: 'project:deleted',
+    REFRESH: 'project:refresh',
+  },
+
   DASHBOARD: {
     REFRESH: 'dashboard:refresh',
   },
@@ -134,6 +141,12 @@ export type EventMap = {
   [EVENTS.SERVICE.UPDATED]: { serviceId: string };
   [EVENTS.SERVICE.DELETED]: { serviceId: string; customerId?: string };
   [EVENTS.SERVICE.REFRESH]: { filter?: string };
+
+  // Project
+  [EVENTS.PROJECT.CREATED]: { projectId: string };
+  [EVENTS.PROJECT.UPDATED]: { projectId: string };
+  [EVENTS.PROJECT.DELETED]: { projectId: string };
+  [EVENTS.PROJECT.REFRESH]: { filter?: string };
 
   // Dashboard
   [EVENTS.DASHBOARD.REFRESH]: { reason?: string };

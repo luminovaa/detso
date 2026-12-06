@@ -1,19 +1,19 @@
-import React, { useCallback } from 'react';
-import { View, TouchableOpacity, Image } from 'react-native';
+import React from 'react';
+import { View } from 'react-native';
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import { Ionicons } from '@expo/vector-icons';
-import * as ImagePicker from 'expo-image-picker';
 
 import { Text } from '@/src/components/global/text';
 import { Button } from '@/src/components/global/button';
+import { MultiPhotoPicker } from '@/src/components/global/multi-photo-picker';
 import { useT } from '@/src/features/i18n/store';
 import { Schedule } from '@/src/lib/types';
 import { useThemeColor } from '@/src/lib/theme-colors';
 
 interface CompleteScheduleSectionProps {
   schedule: Schedule;
-  photo: string | null;
-  setPhoto: (uri: string | null) => void;
+  photos: string[];
+  setPhotos: (uris: string[]) => void;
   notes: string;
   setNotes: (text: string) => void;
   onComplete: () => void;
@@ -22,8 +22,8 @@ interface CompleteScheduleSectionProps {
 
 export function CompleteScheduleSection({
   schedule,
-  photo,
-  setPhoto,
+  photos,
+  setPhotos,
   notes,
   setNotes,
   onComplete,
@@ -33,32 +33,6 @@ export function CompleteScheduleSection({
   const colors = useThemeColor();
   const hasTicket = !!schedule.ticket_id;
 
-  const handleTakePhoto = useCallback(async () => {
-    const permission = await ImagePicker.requestCameraPermissionsAsync();
-    if (!permission.granted) return;
-
-    const result = await ImagePicker.launchCameraAsync({
-      quality: 0.7,
-      allowsEditing: false,
-    });
-
-    if (!result.canceled && result.assets[0]) {
-      setPhoto(result.assets[0].uri);
-    }
-  }, [setPhoto]);
-
-  const handlePickPhoto = useCallback(async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.7,
-      allowsEditing: false,
-    });
-
-    if (!result.canceled && result.assets[0]) {
-      setPhoto(result.assets[0].uri);
-    }
-  }, [setPhoto]);
-
   return (
     <View className="px-4 py-4 border-t border-border">
       <Text className="text-sm font-semibold mb-3">
@@ -67,52 +41,13 @@ export function CompleteScheduleSection({
 
       {/* Photo Upload */}
       <View className="mb-4">
-        <Text className="text-sm text-muted-foreground mb-2">
-          {t('schedule.completePhotoLabel')}
-        </Text>
-
-        {/* Photo Preview (if uploaded) */}
-        {photo ? (
-          <View className="relative aspect-[3/4] w-44 self-center rounded-xl overflow-hidden bg-muted">
-            <Image
-              source={{ uri: photo }}
-              className="w-full h-full"
-              resizeMode="contain"
-            />
-            {/* Remove Photo Button */}
-            <TouchableOpacity
-              className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/50 items-center justify-center"
-              onPress={() => setPhoto(null)}
-            >
-              <Ionicons name="close" size={20} color={colors.white} />
-            </TouchableOpacity>
-          </View>
-        ) : (
-          /* Upload Buttons */
-          <View className="flex-row gap-3">
-            <Button
-              variant="outline"
-              className="flex-1"
-              onPress={handleTakePhoto}
-            >
-              <View className="flex-row items-center gap-2">
-                <Ionicons name="camera" size={16} color={colors.primary} />
-                <Text className="text-primary text-sm">{t('schedule.takePhoto')}</Text>
-              </View>
-            </Button>
-
-            <Button
-              variant="outline"
-              className="flex-1"
-              onPress={handlePickPhoto}
-            >
-              <View className="flex-row items-center gap-2">
-                <Ionicons name="images" size={16} color={colors.primary} />
-                <Text className="text-primary text-sm">{t('schedule.pickPhoto')}</Text>
-              </View>
-            </Button>
-          </View>
-        )}
+        <MultiPhotoPicker
+          photos={photos}
+          onChange={setPhotos}
+          maxPhotos={hasTicket ? 8 : 1}
+          compact
+          disabled={isLoading}
+        />
       </View>
 
       {/* Notes Input */}
@@ -128,7 +63,7 @@ export function CompleteScheduleSection({
           onChangeText={setNotes}
           multiline
           numberOfLines={3}
-          style={{ textAlignVertical: "top" }}
+          style={{ textAlignVertical: 'top' }}
         />
       </View>
 
@@ -140,7 +75,7 @@ export function CompleteScheduleSection({
         <View className="flex-row items-center gap-2">
           <Ionicons name="checkmark-circle" size={16} color={colors.white} />
           <Text className="text-primary-foreground font-semibold">
-            {hasTicket 
+            {hasTicket
               ? t('schedule.completeBtnWithTicket')
               : t('schedule.completeBtn')
             }

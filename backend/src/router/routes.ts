@@ -11,6 +11,7 @@ import dashboardRouter from '../controller/dashboard';
 import networkRouter from '../controller/network';
 import filesRouter from '../controller/files';
 import mikrotikRouter from '../controller/mikrotik';
+import projectRouter from '../controller/project';
 import { authLimiter } from '../middleware/rate-limit.middleware';
 
 export default (app: Express) => {
@@ -48,6 +49,9 @@ export default (app: Express) => {
 
     // Mikrotik monitoring (owner & admin only)
     apiRouter.use('/mikrotik', mikrotikRouter);
+
+    // Project documentation (owner & teknisi)
+    apiRouter.use('/project', projectRouter);
 
     apiRouter.use('*', (req, res) => {
         res.status(404).send('Not found!!!');

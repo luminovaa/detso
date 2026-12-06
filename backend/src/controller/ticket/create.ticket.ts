@@ -4,17 +4,16 @@ import { responseData } from '../../utils/response-handler';
 import { createTicketSchema } from './validation/validation.ticket';
 import { prisma } from '../../utils/prisma';
 import { trimOrNull } from '../../utils/request.utils';
-import { deleteFile, getUploadedFileInfo } from '../../config/upload-file';
-import { generateFullUrl } from '../../utils/generate-full-url';
+import {
+    cleanupMulterFiles,
+    extractMulterFiles,
+    mapUploadedFiles,
+} from '../../config/upload-file';
+import { formatHistoryImages } from './ticket-image.helper';
 
 export const createTicket = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-    const cleanupUploadedFile = async () => {
-        if (req.file) {
-            await deleteFile(req.file.path).catch(err =>
-                console.error('Gagal menghapus file:', err)
-            );
-        }
-    };
+    const rawFiles = extractMulterFiles(req, ['images', 'image']);
+    const cleanupUploadedFile = () => cleanupMulterFiles(rawFiles);
 
     // [NEW] 1. Ambil tenant_id
     const user = req.user;
@@ -24,10 +23,7 @@ export const createTicket = asyncHandler(async (req: Request, res: Response): Pr
     }
     const tenant_id = user.tenant_id;
 
-    let uploadedImage: { path: string; fileName: string; fullPath: string } | undefined;
-    if (req.file) {
-        uploadedImage = getUploadedFileInfo(req.file, 'storage/public/tickets');
-    }
+    const uploadedImages = mapUploadedFiles(rawFiles, 'storage/public/tickets');
 
     const validationResult = createTicketSchema.safeParse(req.body);
 
@@ -163,10 +159,25 @@ export const createTicket = asyncHandler(async (req: Request, res: Response): Pr
                     ticket_id: ticket.id,
                     action: 'CREATED',
                     description: `Ticket dibuat dengan status: OPEN, priority: ${priority}, type: ${type}`,
-                    image: uploadedImage?.path || null,
+                    image: uploadedImages[0]?.path || null,
                     created_by: created_by || null,
                     created_at: new Date(),
-                }
+                    images: uploadedImages.length > 0
+                        ? {
+                            create: uploadedImages.map((img) => ({
+                                image_url: img.path,
+                            })),
+                        }
+                        : undefined,
+                },
+                include: {
+                    images: {
+                        select: {
+                            id: true,
+                            image_url: true,
+                        },
+                    },
+                },
             });
 
             let schedule = null;
@@ -212,7 +223,7 @@ export const createTicket = asyncHandler(async (req: Request, res: Response): Pr
         schedule: result.schedule,
         history: {
             ...result.ticketHistory,
-            image: generateFullUrl(result.ticketHistory.image),
+            ...formatHistoryImages(result.ticketHistory),
         }
     });
 });

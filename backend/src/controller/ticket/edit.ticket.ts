@@ -1,35 +1,32 @@
 import { Request, Response } from 'express';
 import { asyncHandler, NotFoundError, ValidationError, AuthenticationError } from '../../utils/error-handler';
 import { responseData } from '../../utils/response-handler';
-import { updateTicketSchema } from './validation/validation.ticket';
+import { updateTicketSchema, updateTicketStatusSchema } from './validation/validation.ticket';
 import { prisma } from '../../utils/prisma';
 import { Detso_Role, Prisma, TicketAction } from '@prisma/client';
-import { deleteFile, getUploadedFileInfo } from '../../config/upload-file';
+import {
+    cleanupMulterFiles,
+    extractMulterFiles,
+    mapUploadedFiles,
+} from '../../config/upload-file';
 import { getParam, trimOrNull } from '../../utils/request.utils';
-import { generateFullUrl } from '../../utils/generate-full-url';
+import { formatHistoryImages } from './ticket-image.helper';
 
 export const editTicket = asyncHandler(async (req: Request, res: Response): Promise<void> => {
+    const rawFiles = extractMulterFiles(req, ['images', 'image']);
+    const cleanupUploadedFile = () => cleanupMulterFiles(rawFiles);
+
     // [NEW] 1. Ambil tenant_id
     const user = req.user;
     if (!user || !user.tenant_id) {
+        await cleanupUploadedFile();
         throw new AuthenticationError('Sesi tidak valid atau Tenant ID tidak ditemukan');
     }
     const tenant_id = user.tenant_id;
 
     const id = getParam(req.params.id);
-
-    const cleanupUploadedFile = async () => {
-        if (req.file) {
-            await deleteFile(req.file.path).catch(err =>
-                console.error('Gagal menghapus file:', err)
-            );
-        }
-    };
-
-    let uploadedImage: { path: string; fileName: string; fullPath: string } | undefined;
-    if (req.file) {
-        uploadedImage = getUploadedFileInfo(req.file, 'storage/public/tickets');
-    }
+    const uploadedImages = mapUploadedFiles(rawFiles, 'storage/public/tickets');
+    const uploadedImage = uploadedImages[0];
 
     const validationResult = updateTicketSchema.safeParse({
         ...req.body,
@@ -116,7 +113,12 @@ export const editTicket = asyncHandler(async (req: Request, res: Response): Prom
 
     try {
         const result = await prisma.$transaction(async (tx) => {
-            const historyEntries: { action: TicketAction; description: string; image?: string }[] = [];
+            const historyEntries: {
+                action: TicketAction;
+                description: string;
+                image?: string;
+                images?: string[];
+            }[] = [];
             const updateData: Prisma.Detso_TicketUncheckedUpdateInput = {
                 updated_at: new Date()
             };
@@ -185,13 +187,22 @@ export const editTicket = asyncHandler(async (req: Request, res: Response): Prom
                     descriptionText = `Ticket dibuka kembali`;
                 }
 
-                const historyEntry: { action: TicketAction; description: string; image?: string } = {
+                const historyEntry: {
+                    action: TicketAction;
+                    description: string;
+                    image?: string;
+                    images?: string[];
+                } = {
                     action,
                     description: descriptionText
                 };
 
-                if ((status === 'RESOLVED' || status === 'CLOSED') && image) {
+                if ((status === 'RESOLVED' || status === 'CLOSED') && uploadedImages.length > 0) {
+                    historyEntry.image = uploadedImages[0].path;
+                    historyEntry.images = uploadedImages.map((img) => img.path);
+                } else if ((status === 'RESOLVED' || status === 'CLOSED') && image) {
                     historyEntry.image = image;
+                    historyEntry.images = [image];
                 }
                 historyEntries.push(historyEntry);
 
@@ -281,8 +292,18 @@ export const editTicket = asyncHandler(async (req: Request, res: Response): Prom
                             description: entry.description,
                             image: entry.image || null,
                             created_by: updated_by || null,
-                            created_at: new Date()
-                        }
+                            created_at: new Date(),
+                            images: entry.images && entry.images.length > 0
+                                ? {
+                                    create: entry.images.map((url) => ({ image_url: url })),
+                                }
+                                : undefined,
+                        },
+                        include: {
+                            images: {
+                                select: { id: true, image_url: true },
+                            },
+                        },
                     })
                 )
             );
@@ -290,11 +311,19 @@ export const editTicket = asyncHandler(async (req: Request, res: Response): Prom
             return { ticket: updatedTicket, histories: createdHistories };
         });
 
+        const willAttachStatusImages =
+            status !== undefined &&
+            status !== existingTicket.status &&
+            (status === 'RESOLVED' || status === 'CLOSED');
+        if (!willAttachStatusImages && rawFiles.length > 0) {
+            await cleanupUploadedFile();
+        }
+
         responseData(res, 200, 'Ticket berhasil diperbarui', {
             ticket: result.ticket,
             history: result.histories.map(h => ({
                 ...h,
-                image: generateFullUrl(h.image)
+                ...formatHistoryImages(h),
             }))
         });
 
@@ -305,34 +334,32 @@ export const editTicket = asyncHandler(async (req: Request, res: Response): Prom
 });
 
 export const updateTicketStatus = asyncHandler(async (req: Request, res: Response): Promise<void> => {
+    const rawFiles = extractMulterFiles(req, ['images', 'image']);
+    const cleanupUploadedFile = () => cleanupMulterFiles(rawFiles);
+
     // [NEW] 1. Ambil tenant_id
     const user = req.user;
     if (!user || !user.tenant_id) {
+        await cleanupUploadedFile();
         throw new AuthenticationError('Sesi tidak valid');
     }
     const tenant_id = user.tenant_id;
 
     const id = getParam(req.params.id);
-    const { status, description: rawNote, notes: rawLegacyNote } = req.body;
+    const validationResult = updateTicketStatusSchema.safeParse(req.body);
+    if (!validationResult.success) {
+        await cleanupUploadedFile();
+        throw new ValidationError('Status tidak valid', validationResult.error.issues);
+    }
+
+    const { status, description: rawNote, notes: rawLegacyNote } = validationResult.data;
     const customNote = trimOrNull(rawNote ?? rawLegacyNote);
     const updated_by = user.id;
 
-    const cleanupUploadedFile = async () => {
-        if (req.file) {
-            await deleteFile(req.file.path).catch(err =>
-                console.error('Gagal menghapus file:', err)
-            );
-        }
-    };
+    const uploadedImages = mapUploadedFiles(rawFiles, 'storage/public/tickets');
 
-    let uploadedImage: { path: string; fileName: string; fullPath: string } | undefined;
-    if (req.file) {
-        uploadedImage = getUploadedFileInfo(req.file, 'storage/public/tickets');
-    }
-
-    if (!status || !['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'].includes(status)) {
+    if (status !== 'RESOLVED' && status !== 'CLOSED' && rawFiles.length > 0) {
         await cleanupUploadedFile();
-        throw new ValidationError('Status tidak valid');
     }
 
     // [NEW] 2. Cari Tiket dengan Filter Tenant (+ assigned_to bila TENANT_TEKNISI)
@@ -408,12 +435,20 @@ export const updateTicketStatus = asyncHandler(async (req: Request, res: Respons
                 created_at: new Date()
             };
 
-            if ((status === 'RESOLVED' || status === 'CLOSED') && uploadedImage) {
-                historyData.image = uploadedImage.path;
+            if ((status === 'RESOLVED' || status === 'CLOSED') && uploadedImages.length > 0) {
+                historyData.image = uploadedImages[0].path;
+                historyData.images = {
+                    create: uploadedImages.map((img) => ({ image_url: img.path })),
+                };
             }
 
             const history = await tx.detso_Ticket_History.create({
-                data: historyData
+                data: historyData,
+                include: {
+                    images: {
+                        select: { id: true, image_url: true },
+                    },
+                },
             });
 
             return { ticket: updatedTicket, history };
@@ -423,77 +458,7 @@ export const updateTicketStatus = asyncHandler(async (req: Request, res: Respons
             ticket: result.ticket,
             history: {
                 ...result.history,
-                image: generateFullUrl(result.history.image)
-            }
-        });
-
-    } catch (error) {
-        await cleanupUploadedFile();
-        throw error;
-    }
-});
-
-export const addTicketNote = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-    // [NEW] 1. Ambil tenant_id
-    const user = req.user;
-    if (!user || !user.tenant_id) {
-        throw new AuthenticationError('Sesi tidak valid atau Tenant ID tidak ditemukan');
-    }
-    const tenant_id = user.tenant_id;
-    
-    const id = getParam(req.params.id);
-    const { notes } = req.body;
-    const created_by = user.id;
-
-    const cleanupUploadedFile = async () => {
-        if (req.file) {
-            await deleteFile(req.file.path).catch(err =>
-                console.error('Gagal menghapus file:', err)
-            );
-        }
-    };
-
-    let uploadedImage: { path: string; fileName: string; fullPath: string } | undefined;
-    if (req.file) {
-        uploadedImage = getUploadedFileInfo(req.file, 'storage/public/tickets');
-    }
-
-    if (!notes && !uploadedImage) {
-        await cleanupUploadedFile();
-        throw new ValidationError('Catatan atau gambar harus disertakan');
-    }
-
-    // [NEW] 2. Cari Tiket dengan Filter Tenant (+ assigned_to bila TENANT_TEKNISI)
-    const existingTicket = await prisma.detso_Ticket.findFirst({
-        where: {
-            id,
-            tenant_id: tenant_id, // <--- Filter Tenant
-            ...(user.role === Detso_Role.TENANT_TEKNISI ? { assigned_to: user.id } : {}),
-            deleted_at: null
-        }
-    });
-
-    if (!existingTicket) {
-        await cleanupUploadedFile();
-        throw new NotFoundError('Ticket tidak ditemukan');
-    }
-
-    try {
-        const history = await prisma.detso_Ticket_History.create({
-            data: {
-                ticket_id: id,
-                action: 'NOTE_ADDED',
-                description: notes || 'Gambar ditambahkan',
-                image: uploadedImage?.path || null,
-                created_by: created_by || null,
-                created_at: new Date()
-            }
-        });
-
-        responseData(res, 201, 'Catatan berhasil ditambahkan', { 
-            history: {
-                ...history,
-                image: generateFullUrl(history.image)
+                ...formatHistoryImages(result.history),
             }
         });
 

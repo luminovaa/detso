@@ -83,18 +83,28 @@ export default function TicketDetailScreen() {
   const [viewerVisible, setViewerVisible] = useState(false);
   const [viewerIndex, setViewerIndex] = useState(0);
 
-  const initialEvidenceHistory = useMemo(
-    () => histories.find((h: { action?: string; image?: string | null }) => h.action === "CREATED" && Boolean(h.image)),
-    [histories],
-  );
+  const getHistoryPhotos = (h: { image?: string | null; images?: string[] }): string[] => {
+    if (Array.isArray(h?.images) && h.images.length > 0) return h.images;
+    return h?.image ? [h.image] : [];
+  };
+
+  const initialEvidencePhotos = useMemo(() => {
+    const created = histories.find((h: { action?: string }) => h.action === "CREATED");
+    return created ? getHistoryPhotos(created) : [];
+  }, [histories]);
 
   const viewerImages = useMemo<ImageViewerImage[]>(() => {
-    return histories
-      .filter((h: { image?: string | null }) => Boolean(h.image))
-      .map((h: { action: string; image: string }) => ({
-        uri: h.image,
-        label: h.action === "CREATED" ? t("ticket.evidenceSectionTitle") : h.action.replace(/_/g, " "),
-      }));
+    const result: ImageViewerImage[] = [];
+    for (const h of histories) {
+      const photos = getHistoryPhotos(h);
+      const label = h.action === "CREATED" ? t("ticket.evidenceSectionTitle") : h.action.replace(/_/g, " ");
+      for (const uri of photos) {
+        if (!result.some((item) => item.uri === uri)) {
+          result.push({ uri, label });
+        }
+      }
+    }
+    return result;
   }, [histories, t]);
 
   const openPhotoViewer = (uri: string) => {
@@ -237,21 +247,46 @@ export default function TicketDetailScreen() {
           </Text>
         </View>
 
-        {/* Initial Evidence Photo (Bukti Kendala) */}
-        {initialEvidenceHistory?.image && (
+        {/* Initial Evidence Photos (Bukti Kendala) */}
+        {initialEvidencePhotos.length > 0 && (
           <GroupedSection title={t("ticket.evidenceSectionTitle")}>
-            <View className="p-4 items-center">
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => openPhotoViewer(initialEvidenceHistory.image)}
-                className="aspect-[3/4] w-52 rounded-xl overflow-hidden bg-muted border border-border"
-              >
-                <Image
-                  source={{ uri: initialEvidenceHistory.image }}
-                  style={{ width: "100%", height: "100%" }}
-                  contentFit="contain"
-                />
-              </TouchableOpacity>
+            <View className="p-4">
+              {initialEvidencePhotos.length === 1 ? (
+                <View className="items-center">
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={() => openPhotoViewer(initialEvidencePhotos[0])}
+                    className="aspect-[3/4] w-52 rounded-xl overflow-hidden bg-muted border border-border"
+                  >
+                    <Image
+                      source={{ uri: initialEvidencePhotos[0] }}
+                      style={{ width: "100%", height: "100%" }}
+                      contentFit="contain"
+                    />
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: 10 }}
+                >
+                  {initialEvidencePhotos.map((uri, idx) => (
+                    <TouchableOpacity
+                      key={`${uri}-${idx}`}
+                      activeOpacity={0.85}
+                      onPress={() => openPhotoViewer(uri)}
+                      className="aspect-[3/4] w-40 rounded-xl overflow-hidden bg-muted border border-border"
+                    >
+                      <Image
+                        source={{ uri }}
+                        style={{ width: "100%", height: "100%" }}
+                        contentFit="contain"
+                      />
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              )}
             </View>
           </GroupedSection>
         )}
@@ -371,18 +406,23 @@ export default function TicketDetailScreen() {
                         {history.created_by.full_name || history.created_by.username}
                       </Text>
                     )}
-                    {history.image && (
-                      <TouchableOpacity
-                        activeOpacity={0.85}
-                        onPress={() => openPhotoViewer(history.image)}
-                        className="mt-2 aspect-[3/4] w-24 rounded-lg overflow-hidden bg-muted border border-border"
-                      >
-                        <Image
-                          source={{ uri: history.image }}
-                          style={{ width: "100%", height: "100%" }}
-                          contentFit="contain"
-                        />
-                      </TouchableOpacity>
+                    {getHistoryPhotos(history).length > 0 && (
+                      <View className="flex-row flex-wrap gap-2 mt-2">
+                        {getHistoryPhotos(history).map((uri, photoIdx) => (
+                          <TouchableOpacity
+                            key={`${uri}-${photoIdx}`}
+                            activeOpacity={0.85}
+                            onPress={() => openPhotoViewer(uri)}
+                            className="aspect-[3/4] w-20 rounded-lg overflow-hidden bg-muted border border-border"
+                          >
+                            <Image
+                              source={{ uri }}
+                              style={{ width: "100%", height: "100%" }}
+                              contentFit="contain"
+                            />
+                          </TouchableOpacity>
+                        ))}
+                      </View>
                     )}
                   </View>
                   <Text className="text-xs text-muted-foreground text-right">

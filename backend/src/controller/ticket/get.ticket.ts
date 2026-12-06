@@ -7,6 +7,7 @@ import { responseData } from "../../utils/response-handler";
 import { Detso_Role } from "@prisma/client";
 import { generateFullUrl } from "../../utils/generate-full-url";
 import { getParam } from '../../utils/request.utils';
+import { formatHistoryImages } from './ticket-image.helper';
 
 export const getAllTickets = asyncHandler(async (req: Request, res: Response): Promise<void> => {
     // [NEW] 1. Ambil tenant_id
@@ -342,6 +343,12 @@ export const getTicketHistory = asyncHandler(async (req: Request, res: Response)
     const ticketHistories = await prisma.detso_Ticket_History.findMany({
         where: { ticket_id: ticketId },
         include: {
+            images: {
+                select: {
+                    id: true,
+                    image_url: true,
+                }
+            },
             user: {
                 select: {
                     id: true,
@@ -393,7 +400,7 @@ export const getTicketHistory = asyncHandler(async (req: Request, res: Response)
         id: history.id,
         action: history.action,
         description: history.description,
-        image: generateFullUrl(history.image),
+        ...formatHistoryImages(history),
         created_at: history.created_at,
         created_by: history.user ? {
             id: history.user.id,
@@ -443,6 +450,11 @@ export const getTicketImageById = asyncHandler(async (req: Request, res: Respons
         },
         select: {
             image: true,
+            images: {
+                select: {
+                    image_url: true,
+                }
+            },
             ticket: {
                 select: {
                     id: true,
@@ -454,8 +466,10 @@ export const getTicketImageById = asyncHandler(async (req: Request, res: Respons
         }
     });
 
+    const formattedImages = history ? formatHistoryImages(history) : { image: null, images: [] };
+
     // [NEW] 3. Cek apakah tiket induk milik tenant ini (+ assigned_to bila TENANT_TEKNISI)
-    if (!history || history.ticket.deleted_at || !history.image) {
+    if (!history || history.ticket.deleted_at || formattedImages.images.length === 0) {
         throw new NotFoundError('Gambar tiket tidak ditemukan');
     }
 
@@ -467,6 +481,7 @@ export const getTicketImageById = asyncHandler(async (req: Request, res: Respons
     }
 
     responseData(res, 200, 'Gambar tiket berhasil diambil', {
-        image: generateFullUrl(history.image)
+        image: formattedImages.image,
+        images: formattedImages.images,
     });
 });

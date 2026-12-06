@@ -8,6 +8,7 @@ import { handleError } from './utils/error-handler';
 import { requestLogger, logRequestBody, logResponseBody } from './middleware/logger.middleware';
 import { apiLimiter } from './middleware/rate-limit.middleware';
 import { log } from './config/logger.config';
+import { cleanupMulterFiles, extractAllRequestFiles } from './config/upload-file';
 
 const app: Express = express();
 app.set('trust proxy', 1);
@@ -88,9 +89,15 @@ routes(app);
 // ==========================================
 // 9. GLOBAL ERROR HANDLER
 // ==========================================
-app.use((error: unknown, req: Request, res: Response, next: NextFunction) => {
+app.use(async (error: unknown, req: Request, res: Response, next: NextFunction) => {
   if (res.headersSent) {
     return next(error);
+  }
+
+  // Ensure any partial Multer files written before failure are removed cleanly
+  const orphanFiles = extractAllRequestFiles(req);
+  if (orphanFiles.length > 0) {
+    await cleanupMulterFiles(orphanFiles);
   }
   
   // Log error

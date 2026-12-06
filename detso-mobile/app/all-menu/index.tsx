@@ -1,6 +1,7 @@
 import React from "react";
 import { View, ScrollView } from "react-native";
-import { router } from "expo-router";
+import { Href, router } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 
 import { ScreenWrapper } from "@/src/components/global/screen-wrapper";
 import { Text } from "@/src/components/global/text";
@@ -17,9 +18,13 @@ export default function AllMenuScreen() {
   
   const isOwner = user?.role === 'TENANT_OWNER';
   const isOwnerOrAdmin = user?.role === 'TENANT_OWNER' || user?.role === 'TENANT_ADMIN';
+  const isOwnerOrTeknisi = user?.role === 'TENANT_OWNER' || user?.role === 'TENANT_TEKNISI';
 
-  // Main Features (5 items)
-  const mainFeatures = [
+  const mainFeatures: {
+    icon: keyof typeof Ionicons.glyphMap;
+    label: string;
+    onPress: () => void;
+  }[] = [
     {
       icon: "wifi",
       label: t("allMenu.services"),
@@ -40,6 +45,15 @@ export default function AllMenuScreen() {
       label: t("allMenu.tickets"),
       onPress: () => router.push("/ticket"),
     },
+    ...(isOwnerOrTeknisi
+      ? [
+          {
+            icon: "briefcase" as const,
+            label: t("allMenu.projects"),
+            onPress: () => router.push("/project" as Href),
+          },
+        ]
+      : []),
     {
       icon: "git-network",
       label: t("allMenu.odp"),
@@ -54,7 +68,7 @@ export default function AllMenuScreen() {
     ...(isOwnerOrAdmin
       ? [
           {
-            icon: "hardware-chip",
+            icon: "hardware-chip" as const,
             label: t("allMenu.monitoring"),
             onPress: () => router.push("/monitoring"),
           },
@@ -63,7 +77,11 @@ export default function AllMenuScreen() {
   ];
 
   // Settings & Account (3-4 items, conditional based on role)
-  const settingsItems = [
+  const settingsItems: {
+    icon: keyof typeof Ionicons.glyphMap;
+    label: string;
+    onPress: () => void;
+  }[] = [
     {
       icon: "person-circle",
       label: t("allMenu.editProfile"),
@@ -77,7 +95,7 @@ export default function AllMenuScreen() {
     ...(isOwner
       ? [
           {
-            icon: "business",
+            icon: "business" as const,
             label: t("allMenu.editCompany"),
             onPress: () => router.push("/settings/edit-tenant"),
           },
@@ -111,7 +129,7 @@ export default function AllMenuScreen() {
             {mainFeatures.map((item, index) => (
               <View key={`main-${index}`} className="w-[31%]">
                 <QuickMenuCard
-                  icon={item.icon as any}
+                  icon={item.icon}
                   label={item.label}
                   onPress={item.onPress}
                 />
@@ -131,7 +149,7 @@ export default function AllMenuScreen() {
             {settingsItems.map((item, index) => (
               <View key={`settings-${index}`} className="w-[31%]">
                 <QuickMenuCard
-                  icon={item.icon as any}
+                  icon={item.icon}
                   label={item.label}
                   onPress={item.onPress}
                 />

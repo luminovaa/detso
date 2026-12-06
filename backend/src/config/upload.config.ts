@@ -1,5 +1,17 @@
-import { createUploadMiddleware } from "./upload-file";
-import { Request } from 'express';
+import { cleanupMulterFiles, createUploadMiddleware, extractAllRequestFiles } from "./upload-file";
+import { NextFunction, Request, Response } from 'express';
+import { ValidationError } from '../utils/error-handler';
+
+const enforceMaxTotalFiles = (maxFiles: number) => {
+    return async (req: Request, _res: Response, next: NextFunction) => {
+        const files = extractAllRequestFiles(req);
+        if (files.length > maxFiles) {
+            await cleanupMulterFiles(files);
+            return next(new ValidationError(`Maksimal ${maxFiles} foto per unggahan`));
+        }
+        next();
+    };
+};
 
 export const uploadCustomerFiles = createUploadMiddleware({
     destination: (req: Request, file: Express.Multer.File, cb: (error: Error | null, destination: string) => void) => {
@@ -37,12 +49,26 @@ export const serviceUpload = createUploadMiddleware({
     { name: 'photos', maxCount: 8 }
 ])
 
-export const ticketUpload = createUploadMiddleware({
+const ticketMulter = createUploadMiddleware({
     destination: 'storage/public/tickets',
     allowedMimeTypes: ['image/jpeg', 'image/png', 'image/gif'],
     maxFileSize: 5 * 1024 * 1024,
-    fieldName: 'image'
-})
+    fieldName: 'images'
+}).fields([
+    { name: 'images', maxCount: 8 },
+    { name: 'image', maxCount: 1 }
+]);
+
+export const ticketUpload = [ticketMulter, enforceMaxTotalFiles(8)];
+
+export const projectUpload = createUploadMiddleware({
+    destination: 'storage/public/projects',
+    allowedMimeTypes: ['image/jpeg', 'image/png', 'image/gif'],
+    maxFileSize: 5 * 1024 * 1024,
+    fieldName: 'photos'
+}).fields([
+    { name: 'photos', maxCount: 8 }
+]);
 
 export const tenantUpload = createUploadMiddleware({
     destination: 'storage/public/tenants/logo',

@@ -12,15 +12,15 @@ ticketRouter.post(
   '/',
   authMiddleware,
   requireRole(ALL_STAFF),
-  ticketUpload.single('image'),
+  ticketUpload,
   createTicket
 );
 ticketRouter.get('/', authMiddleware, requireRole(ALL_STAFF), getAllTickets);
 ticketRouter.get('/:id', authMiddleware, requireRole(ALL_STAFF), getTicketById);
-ticketRouter.put('/status/:id', authMiddleware, requireRole(ALL_STAFF), ticketUpload.single('image'), updateTicketStatus);
+ticketRouter.put('/status/:id', authMiddleware, requireRole(ALL_STAFF), ticketUpload, updateTicketStatus);
 ticketRouter.get('/:id/history', authMiddleware, requireRole(ALL_STAFF), getTicketHistory);
 ticketRouter.get('/history/:historyId/image', authMiddleware, requireRole(ALL_STAFF), getTicketImageById);
-ticketRouter.put('/:id', authMiddleware, requireRole(ALL_STAFF), ticketUpload.single('image'), editTicket);
+ticketRouter.put('/:id', authMiddleware, requireRole(ALL_STAFF), ticketUpload, editTicket);
 ticketRouter.delete('/:id', authMiddleware, requireRole(ADMIN_ONLY), deleteTicket);
 
 export default ticketRouter;

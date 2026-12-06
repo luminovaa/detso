@@ -1,5 +1,5 @@
 import React, { forwardRef, useState, useCallback, useEffect } from "react";
-import { View, TouchableOpacity, Image } from "react-native";
+import { View, TouchableOpacity } from "react-native";
 import {
   BottomSheetModal,
   BottomSheetScrollView,
@@ -7,15 +7,14 @@ import {
   BottomSheetBackdropProps,
   BottomSheetTextInput,
 } from "@gorhom/bottom-sheet";
-import { Ionicons } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
 
 import { Text } from "../../global/text";
 import { Badge } from "../../global/badge";
+import { MultiPhotoPicker } from "../../global/multi-photo-picker";
 import { useT } from "@/src/features/i18n/store";
 import { useUpdateTicketStatus } from "@/src/features/ticket/hooks";
 import { TicketStatus } from "@/src/lib/types";
-import { appendFormDataFile } from "@/src/lib/form-data";
+import { appendFormDataFiles } from "@/src/lib/form-data";
 import { BadgeVariantKey } from "@/src/lib/badge-variants";
 import { useThemeColor } from "@/src/lib/theme-colors";
 interface UpdateStatusSheetProps {
@@ -38,41 +37,30 @@ function UpdateStatusSheetInner(
     const colors = useThemeColor();
     const [selectedStatus, setSelectedStatus] = useState<TicketStatus>(currentStatus);
     const [note, setNote] = useState("");
-    const [photo, setPhoto] = useState<string | null>(null);
+    const [photos, setPhotos] = useState<string[]>([]);
     const updateStatus = useUpdateTicketStatus();
 
     useEffect(() => {
       setSelectedStatus(currentStatus);
-    }, [currentStatus]);
+      setNote("");
+      setPhotos([]);
+    }, [ticketId, currentStatus]);
 
     const isResolvingOrClosing = selectedStatus === "RESOLVED" || selectedStatus === "CLOSED";
     const canSubmit = selectedStatus !== currentStatus;
 
-    const handlePickPhoto = async () => {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        quality: 0.7,
-        allowsEditing: false,
-      });
-
-      if (!result.canceled && result.assets[0]) {
-        setPhoto(result.assets[0].uri);
+    const handleSelectStatus = (status: TicketStatus) => {
+      setSelectedStatus(status);
+      if (status !== "RESOLVED" && status !== "CLOSED") {
+        setPhotos([]);
       }
     };
 
-    const handleTakePhoto = async () => {
-      const permission = await ImagePicker.requestCameraPermissionsAsync();
-      if (!permission.granted) return;
-
-      const result = await ImagePicker.launchCameraAsync({
-        quality: 0.7,
-        allowsEditing: false,
-      });
-
-      if (!result.canceled && result.assets[0]) {
-        setPhoto(result.assets[0].uri);
-      }
-    };
+    const handleDismiss = useCallback(() => {
+      setSelectedStatus(currentStatus);
+      setNote("");
+      setPhotos([]);
+    }, [currentStatus]);
 
     const handleSubmit = () => {
       const formData = new FormData();
@@ -80,8 +68,8 @@ function UpdateStatusSheetInner(
       if (note.trim()) {
         formData.append("description", note.trim());
       }
-      if (photo) {
-        appendFormDataFile(formData, "image", photo, `ticket-${ticketId}`);
+      if (isResolvingOrClosing && photos.length > 0) {
+        appendFormDataFiles(formData, "images", photos, `ticket-${ticketId}`);
       }
 
       updateStatus.mutate(
@@ -89,7 +77,7 @@ function UpdateStatusSheetInner(
         {
           onSuccess: () => {
             setNote("");
-            setPhoto(null);
+            setPhotos([]);
             if (ref && typeof ref !== "function") {
               ref.current?.close();
             }
@@ -110,6 +98,7 @@ function UpdateStatusSheetInner(
         ref={ref}
         snapPoints={["80%"]}
         backdropComponent={renderBackdrop}
+        onDismiss={handleDismiss}
         backgroundStyle={{ backgroundColor: colors.card }}
         handleIndicatorStyle={{ backgroundColor: colors.textMuted }}
       >
@@ -130,7 +119,7 @@ function UpdateStatusSheetInner(
               <TouchableOpacity
                 key={option.value}
                 activeOpacity={0.7}
-                onPress={() => setSelectedStatus(option.value)}
+                onPress={() => handleSelectStatus(option.value)}
                 className={`flex-row items-center p-3 rounded-xl border ${
                   selectedStatus === option.value
                     ? "border-primary bg-primary/5"
@@ -169,42 +158,11 @@ function UpdateStatusSheetInner(
           {/* Photo Section */}
           {isResolvingOrClosing && (
             <View className="mb-4">
-              <Text className="text-xs text-muted-foreground mb-2">
-                {t("ticket.photoOptional")}
-              </Text>
-
-              {photo ? (
-                <View className="relative aspect-[3/4] w-44 self-center rounded-xl overflow-hidden bg-muted">
-                  <Image
-                    source={{ uri: photo }}
-                    className="w-full h-full"
-                    resizeMode="contain"
-                  />
-                  <TouchableOpacity
-                    onPress={() => setPhoto(null)}
-                    className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/50 items-center justify-center"
-                  >
-                    <Ionicons name="close" size={16} color={colors.white} />
-                  </TouchableOpacity>
-                </View>
-              ) : (
-                <View className="flex-row gap-x-3">
-                  <TouchableOpacity
-                    onPress={handleTakePhoto}
-                    className="flex-1 h-20 rounded-xl border border-dashed border-border items-center justify-center"
-                  >
-                    <Ionicons name="camera-outline" size={24} color={colors.textMuted} />
-                    <Text className="text-xs text-muted-foreground mt-1">Camera</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={handlePickPhoto}
-                    className="flex-1 h-20 rounded-xl border border-dashed border-border items-center justify-center"
-                  >
-                    <Ionicons name="image-outline" size={24} color={colors.textMuted} />
-                    <Text className="text-xs text-muted-foreground mt-1">Gallery</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
+              <MultiPhotoPicker
+                photos={photos}
+                onChange={setPhotos}
+                compact
+              />
             </View>
           )}
 

@@ -29,6 +29,7 @@ model Detso_Tenant {
   network_nodes     Detso_Network_Node[]
   network_links     Detso_Network_Link[]
   mikrotik_routers  Detso_Mikrotik_Router[]
+  projects          Detso_Project[]
 
   @@index([deleted_at])
   @@map("detso_tenants")
@@ -51,6 +52,8 @@ model Detso_User {
   ticket         Detso_Ticket[]
   tenant         Detso_Tenant?          @relation(fields: [tenant_id], references: [id])
   schedule       Detso_Work_Schedule[]
+  projects       Detso_Project[]
+  project_photos Detso_Project_Photo[]
 
   @@index([tenant_id])
   @@index([deleted_at])
@@ -236,17 +239,29 @@ model Detso_Ticket {
 }
 
 model Detso_Ticket_History {
-  id          String       @id @default(cuid())
+  id          String                       @id @default(cuid())
   ticket_id   String
   action      TicketAction
   description String?
   image       String?
   created_by  String?
-  created_at  DateTime     @default(now())
-  user        Detso_User?  @relation(fields: [created_by], references: [id])
-  ticket      Detso_Ticket @relation(fields: [ticket_id], references: [id])
+  created_at  DateTime                     @default(now())
+  user        Detso_User?                  @relation(fields: [created_by], references: [id])
+  ticket      Detso_Ticket                 @relation(fields: [ticket_id], references: [id])
+  images      Detso_Ticket_History_Image[]
 
   @@map("detso_ticket_history")
+}
+
+model Detso_Ticket_History_Image {
+  id         String               @id @default(cuid())
+  history_id String
+  image_url  String
+  created_at DateTime             @default(now())
+  history    Detso_Ticket_History @relation(fields: [history_id], references: [id], onDelete: Cascade)
+
+  @@index([history_id])
+  @@map("detso_ticket_history_images")
 }
 
 model Detso_Work_Schedule {
@@ -301,6 +316,45 @@ enum ScheduleStatus {
   SCHEDULED
   COMPLETED
   CANCELLED
+}
+
+enum ProjectStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+}
+
+model Detso_Project {
+  id          String                @id @default(cuid())
+  tenant_id   String
+  created_by  String?
+  title       String
+  description String?
+  status      ProjectStatus         @default(IN_PROGRESS)
+  created_at  DateTime              @default(now())
+  updated_at  DateTime              @updatedAt
+  deleted_at  DateTime?
+  tenant      Detso_Tenant          @relation(fields: [tenant_id], references: [id])
+  creator     Detso_User?           @relation(fields: [created_by], references: [id])
+  photos      Detso_Project_Photo[]
+
+  @@index([tenant_id])
+  @@index([status])
+  @@index([deleted_at])
+  @@map("detso_projects")
+}
+
+model Detso_Project_Photo {
+  id          String        @id @default(cuid())
+  project_id  String
+  photo_url   String
+  uploaded_by String?
+  uploaded_at DateTime      @default(now())
+  project     Detso_Project @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  uploader    Detso_User?   @relation(fields: [uploaded_by], references: [id])
+
+  @@index([project_id])
+  @@map("detso_project_photos")
 }
 
 enum Detso_Customer_Status {

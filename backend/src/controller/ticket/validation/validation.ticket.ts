@@ -45,3 +45,11 @@ export const updateTicketSchema = z.object({
   resolved_at: z.string().datetime().optional().nullable(),
   image: z.string().optional().nullable(),
 });
+
+export const updateTicketStatusSchema = z.object({
+  status: z.enum(['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'], {
+    message: 'Status tidak valid',
+  }),
+  description: z.string().optional().nullable(),
+  notes: z.string().optional().nullable(),
+});

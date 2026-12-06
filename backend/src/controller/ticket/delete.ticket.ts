@@ -5,6 +5,7 @@ import { prisma } from '../../utils/prisma';
 import { deleteFile } from '../../config/upload-file';
 import { Detso_Role } from '@prisma/client';
 import { getParam } from '../../utils/request.utils';
+import { collectHistoryImagePaths } from './ticket-image.helper';
 
 export const deleteTicket = asyncHandler(async (req: Request, res: Response): Promise<void> => {
     // [NEW] 1. Ambil tenant_id
@@ -33,7 +34,12 @@ export const deleteTicket = asyncHandler(async (req: Request, res: Response): Pr
             ticket_history: {
                 select: {
                     id: true,
-                    image: true
+                    image: true,
+                    images: {
+                        select: {
+                            image_url: true
+                        }
+                    }
                 }
             },
             schedule: {
@@ -48,14 +54,14 @@ export const deleteTicket = asyncHandler(async (req: Request, res: Response): Pr
         throw new NotFoundError('Tiket tidak ditemukan atau akses ditolak');
     }
 
-    // Kumpulkan file yang akan dihapus
-    const filesToDelete: string[] = [];
-
+    // Kumpulkan file yang akan dihapus (deduplikasi legacy image & relation images)
+    const filesToDeleteSet = new Set<string>();
     ticket.ticket_history.forEach(history => {
-        if (history.image) {
-            filesToDelete.push(history.image);
+        for (const p of collectHistoryImagePaths(history)) {
+            filesToDeleteSet.add(p);
         }
     });
+    const filesToDelete = Array.from(filesToDeleteSet);
 
     // Transaction: Soft Delete Ticket & Hard Delete Children
     const result = await prisma.$transaction(async (tx) => {

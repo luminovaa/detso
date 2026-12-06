@@ -10,10 +10,15 @@ const RESTRICTED_ROUTES: Record<string, string[]> = {
   'customer/[id]/edit': [OWNER, ADMIN],
   'service/create': [OWNER, ADMIN],
   'service/[id]/edit': [OWNER, ADMIN],
+  project: [OWNER, TEKNISI],
 };
 
 export function isTechnicianRole(role?: string | null): boolean {
   return role === TEKNISI;
+}
+
+export function canAccessProjects(role?: string | null): boolean {
+  return role === OWNER || role === TEKNISI;
 }
 
 export function canManageRecords(role?: string | null): boolean {
