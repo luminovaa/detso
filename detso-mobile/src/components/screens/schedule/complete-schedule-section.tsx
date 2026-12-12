@@ -1,5 +1,5 @@
 import React from 'react';
-import { View } from 'react-native';
+import { TouchableOpacity, View } from 'react-native';
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -16,6 +16,8 @@ interface CompleteScheduleSectionProps {
   setPhotos: (uris: string[]) => void;
   notes: string;
   setNotes: (text: string) => void;
+  completeProject?: boolean;
+  setCompleteProject?: (value: boolean) => void;
   onComplete: () => void;
   isLoading: boolean;
 }
@@ -26,12 +28,15 @@ export function CompleteScheduleSection({
   setPhotos,
   notes,
   setNotes,
+  completeProject = false,
+  setCompleteProject,
   onComplete,
   isLoading,
 }: CompleteScheduleSectionProps) {
   const { t } = useT();
   const colors = useThemeColor();
   const hasTicket = !!schedule.ticket_id;
+  const hasProject = !!schedule.project_id;
 
   return (
     <View className="px-4 py-4 border-t border-border">
@@ -44,11 +49,29 @@ export function CompleteScheduleSection({
         <MultiPhotoPicker
           photos={photos}
           onChange={setPhotos}
-          maxPhotos={hasTicket ? 8 : 1}
+          maxPhotos={hasTicket || hasProject ? 8 : 1}
           compact
           disabled={isLoading}
         />
       </View>
+
+      {hasProject && setCompleteProject && (
+        <TouchableOpacity
+          activeOpacity={0.7}
+          disabled={isLoading}
+          onPress={() => setCompleteProject(!completeProject)}
+          className="flex-row items-center gap-2.5 mb-4 py-2.5 px-3 rounded-xl border border-border bg-muted/20"
+        >
+          <Ionicons
+            name={completeProject ? 'checkbox' : 'square-outline'}
+            size={20}
+            color={completeProject ? colors.primary : colors.textMuted}
+          />
+          <Text className="text-sm text-foreground flex-1">
+            {t('schedule.completeProjectToggle')}
+          </Text>
+        </TouchableOpacity>
+      )}
 
       {/* Notes Input */}
       <View className="mb-4">
@@ -77,7 +100,9 @@ export function CompleteScheduleSection({
           <Text className="text-primary-foreground font-semibold">
             {hasTicket
               ? t('schedule.completeBtnWithTicket')
-              : t('schedule.completeBtn')
+              : hasProject
+                ? t('schedule.completeBtnWithProject')
+                : t('schedule.completeBtn')
             }
           </Text>
         </View>

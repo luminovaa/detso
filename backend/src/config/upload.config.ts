@@ -77,9 +77,21 @@ export const tenantUpload = createUploadMiddleware({
     fieldName: 'image'
 })
 
-export const scheduleUpload = createUploadMiddleware({
-    destination: 'storage/public/schedules',
+const scheduleMulter = createUploadMiddleware({
+    destination: (_req: Request, file: Express.Multer.File, cb: (error: Error | null, destination: string) => void) => {
+        if (file.fieldname === 'photos') {
+            cb(null, 'storage/public/projects');
+        } else if (file.fieldname === 'image') {
+            cb(null, 'storage/public/schedules');
+        } else {
+            cb(new ValidationError(`Field upload tidak valid: ${file.fieldname}`), '');
+        }
+    },
     allowedMimeTypes: ['image/jpeg', 'image/png', 'image/gif'],
     maxFileSize: 5 * 1024 * 1024,
-    fieldName: 'image'
-})
+}).fields([
+    { name: 'image', maxCount: 1 },
+    { name: 'photos', maxCount: 8 }
+]);
+
+export const scheduleUpload = [scheduleMulter, enforceMaxTotalFiles(8)];

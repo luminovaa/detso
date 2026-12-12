@@ -269,6 +269,7 @@ model Detso_Work_Schedule {
   tenant_id     String
   title         String?
   ticket_id     String?        @unique
+  project_id    String?
   technician_id String
   start_time    DateTime
   end_time      DateTime?
@@ -280,8 +281,10 @@ model Detso_Work_Schedule {
   technician    Detso_User     @relation(fields: [technician_id], references: [id])
   tenant        Detso_Tenant   @relation(fields: [tenant_id], references: [id])
   ticket        Detso_Ticket?  @relation(fields: [ticket_id], references: [id])
+  project       Detso_Project? @relation(fields: [project_id], references: [id], onDelete: SetNull)
 
   @@index([tenant_id])
+  @@index([project_id])
   @@map("detso_work_schedules")
 }
 
@@ -337,6 +340,7 @@ model Detso_Project {
   tenant      Detso_Tenant          @relation(fields: [tenant_id], references: [id])
   creator     Detso_User?           @relation(fields: [created_by], references: [id])
   photos      Detso_Project_Photo[]
+  schedules   Detso_Work_Schedule[]
 
   @@index([tenant_id])
   @@index([status])

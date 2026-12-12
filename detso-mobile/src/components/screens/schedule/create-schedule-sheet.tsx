@@ -11,15 +11,19 @@ import { FormBottomSheetInput } from '@/src/components/global/form-bottom-sheet-
 import { FormDatePicker } from '@/src/components/global/date-picker';
 import { AsyncSelect } from '@/src/components/global/select-searchable';
 import { useT, useLanguageStore } from '@/src/features/i18n/store';
+import { useAuthStore } from '@/src/features/auth/store';
 import { useCreateSchedule } from '@/src/features/schedule/hooks';
+import { projectService } from '@/src/features/project/service';
 import { userService } from '@/src/features/user/service';
 import { useTabBarHeight } from '@/src/hooks/use-tab-bar-height';
+import { Project } from '@/src/lib/types';
 import { useThemeColor } from '@/src/lib/theme-colors';
 
 const buildCreateScheduleSchema = (t: (key: string) => string) =>
   z.object({
     title: z.string().optional(),
     technician_id: z.string().min(1, t('validation.technicianRequired')),
+    project_id: z.string().optional(),
     start_time: z.date(),
     end_time: z.date().optional(),
     notes: z.string().optional(),
@@ -29,15 +33,18 @@ type CreateScheduleFormData = z.infer<ReturnType<typeof buildCreateScheduleSchem
 
 interface CreateScheduleSheetProps {
   defaultDate?: Date;
+  defaultProject?: { id: string; title: string };
   onSuccess?: () => void;
 }
 
 function CreateScheduleSheetInner(
-  { defaultDate, onSuccess }: CreateScheduleSheetProps,
+  { defaultDate, defaultProject, onSuccess }: CreateScheduleSheetProps,
   ref: React.ForwardedRef<BottomSheetModal>
 ) {
   const { t } = useT();
   const locale = useLanguageStore((s) => s.locale);
+  const user = useAuthStore((s) => s.user);
+  const isOwner = user?.role === 'TENANT_OWNER';
   const colors = useThemeColor();
   const createMutation = useCreateSchedule();
   const { contentPaddingBottom } = useTabBarHeight();
@@ -53,11 +60,23 @@ function CreateScheduleSheetInner(
     defaultValues: {
       title: '',
       technician_id: '',
+      project_id: defaultProject?.id || '',
       start_time: defaultDate || new Date(),
       end_time: undefined,
       notes: '',
     },
   });
+
+  useEffect(() => {
+    reset({
+      title: '',
+      technician_id: '',
+      project_id: defaultProject?.id || '',
+      start_time: defaultDate || new Date(),
+      end_time: undefined,
+      notes: '',
+    });
+  }, [defaultDate, defaultProject?.id, reset]);
 
   const onSubmit = async (data: CreateScheduleFormData) => {
     try {
@@ -70,10 +89,18 @@ function CreateScheduleSheetInner(
         status: 'SCHEDULED' as const,
         notes: data.notes || null,
         ticket_id: null,
+        project_id: isOwner ? (data.project_id || null) : null,
       };
 
       await createMutation.mutateAsync(payload);
-      reset();
+      reset({
+        title: '',
+        technician_id: '',
+        project_id: defaultProject?.id || '',
+        start_time: defaultDate || new Date(),
+        end_time: undefined,
+        notes: '',
+      });
       
       // Close sheet
       if (ref && typeof ref !== 'function' && ref.current) {
@@ -88,11 +115,18 @@ function CreateScheduleSheetInner(
   };
 
   const handleClose = useCallback(() => {
-    reset();
+    reset({
+      title: '',
+      technician_id: '',
+      project_id: defaultProject?.id || '',
+      start_time: defaultDate || new Date(),
+      end_time: undefined,
+      notes: '',
+    });
     if (ref && typeof ref !== 'function' && ref.current) {
       ref.current.dismiss();
     }
-  }, [reset, ref]);
+  }, [reset, ref, defaultProject?.id, defaultDate]);
 
   // Workaround: restore sheet position saat keyboard dismiss
   useEffect(() => {
@@ -120,6 +154,22 @@ function CreateScheduleSheetInner(
         description: user.username,
       })),
       hasNextPage: response.data.pagination.hasNextPage,
+    };
+  };
+
+  const fetchProjects = async (search: string, page: number) => {
+    const response = await projectService.getAll({
+      page,
+      limit: 20,
+      search,
+    });
+
+    return {
+      data: (response.data.projects || []).map((proj: Project) => ({
+        value: proj.id,
+        label: proj.title,
+      })),
+      hasNextPage: Boolean(response.data.pagination?.hasNextPage),
     };
   };
 
@@ -180,6 +230,21 @@ function CreateScheduleSheetInner(
             placeholder={t('schedule.form.technicianPlaceholder')}
             fetchOptions={fetchTechnicians}
           />
+
+          {/* Project (Optional, Owner only) */}
+          {isOwner && (
+            <AsyncSelect
+              key={`project-${defaultProject?.id || 'free'}`}
+              control={control}
+              name="project_id"
+              label={t('schedule.form.project')}
+              placeholder={t('schedule.form.projectPlaceholder')}
+              fetchOptions={fetchProjects}
+              initialLabel={defaultProject?.title || ''}
+              allowClear={!defaultProject}
+              disabled={!!defaultProject}
+            />
+          )}
 
           {/* Start Date & Time */}
           <FormDatePicker

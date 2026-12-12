@@ -14,6 +14,7 @@ export const createWorkScheduleSchema = z.object({
   status: z.enum(['SCHEDULED', 'COMPLETED', 'CANCELLED']).default('SCHEDULED'),
   notes: z.string().optional().nullable(),
   ticket_id: z.string().optional().nullable(),
+  project_id: z.string().optional().nullable(),
 });
 
 export type CreateWorkScheduleInput = z.infer<typeof createWorkScheduleSchema>;
@@ -23,6 +24,7 @@ export const scheduleFilterSchema = z.object({
   year: z.coerce.number().min(2000).max(2100).optional(),
   technician_id: z.string().optional(),
   status: z.enum(['SCHEDULED', 'COMPLETED', 'CANCELLED']).optional(),
+  project_id: z.string().optional(),
 });
 
 export type ScheduleFilterInput = z.infer<typeof scheduleFilterSchema>;
@@ -35,6 +37,7 @@ export const updateScheduleSchema = z.object({
   status: z.enum(['SCHEDULED', 'COMPLETED', 'CANCELLED']).optional(),
   notes: z.string().optional().nullable(),
   ticket_id: z.string().optional().nullable(),
+  project_id: z.string().optional().nullable(),
 });
 
 export type UpdateScheduleInput = z.infer<typeof updateScheduleSchema>;

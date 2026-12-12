@@ -1,5 +1,6 @@
 import { Detso_Role, Prisma } from '@prisma/client';
 import { generateFullUrl } from '../../utils/generate-full-url';
+import { formatWIB } from '../../utils/time-fromat';
 
 export const PROJECT_ALLOWED_ROLES = [
   Detso_Role.TENANT_OWNER,
@@ -42,6 +43,31 @@ export const PROJECT_INCLUDE = {
       uploaded_at: 'asc' as const,
     },
   },
+  schedules: {
+    select: {
+      id: true,
+      title: true,
+      start_time: true,
+      end_time: true,
+      status: true,
+      notes: true,
+      technician_id: true,
+      technician: {
+        select: {
+          id: true,
+          username: true,
+          profile: {
+            select: {
+              full_name: true,
+            },
+          },
+        },
+      },
+    },
+    orderBy: {
+      start_time: 'desc' as const,
+    },
+  },
 } satisfies Prisma.Detso_ProjectInclude;
 
 export type ProjectWithRelations = Prisma.Detso_ProjectGetPayload<{
@@ -74,6 +100,22 @@ export const formatProject = (project: ProjectWithRelations) => ({
           id: photo.uploader.id,
           username: photo.uploader.username,
           full_name: photo.uploader.profile?.full_name || null,
+        }
+      : null,
+  })),
+  schedules: project.schedules.map((schedule) => ({
+    id: schedule.id,
+    title: schedule.title || project.title,
+    start_time: formatWIB(schedule.start_time),
+    end_time: schedule.end_time ? formatWIB(schedule.end_time) : null,
+    status: schedule.status,
+    notes: schedule.notes || null,
+    technician_id: schedule.technician_id,
+    technician: schedule.technician
+      ? {
+          id: schedule.technician.id,
+          username: schedule.technician.username,
+          full_name: schedule.technician.profile?.full_name || null,
         }
       : null,
   })),

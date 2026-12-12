@@ -8,9 +8,9 @@ import { scheduleUpload } from "../../config/upload.config";
 const scheduleRouter = express.Router();
 
 scheduleRouter.post('/', authMiddleware, requireRole(ADMIN_ONLY), createWorkSchedule);
-scheduleRouter.get('/',authMiddleware, requireRole(ALL_STAFF), getAllSchedules)
-scheduleRouter.put('/:id', authMiddleware, scheduleUpload.single('image'), editSchedule); 
-scheduleRouter.get('/:id', authMiddleware, requireRole(ALL_STAFF), getScheduleById)
+scheduleRouter.get('/', authMiddleware, requireRole(ALL_STAFF), getAllSchedules);
+scheduleRouter.put('/:id', authMiddleware, requireRole(ALL_STAFF), ...scheduleUpload, editSchedule);
+scheduleRouter.get('/:id', authMiddleware, requireRole(ALL_STAFF), getScheduleById);
 scheduleRouter.delete('/:id', authMiddleware, requireRole(ADMIN_ONLY), deleteSchedule);
 
 export default scheduleRouter;

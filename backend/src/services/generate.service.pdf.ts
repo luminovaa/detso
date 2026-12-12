@@ -171,7 +171,7 @@ export class PDFGeneratorService {
                 align: 'center',
                 width: 612
             })
-            .text('HP/WA: 0851-0013-4712 | Email: info@detso.net', 0, addressY + 12, {
+            .text('HP/WA: 0896-8540-2863 | Email: info@detso.net', 0, addressY + 12, {
                 align: 'center',
                 width: 612
             })
@@ -230,7 +230,7 @@ export class PDFGeneratorService {
             ['Nama', customer.name],
             ['NIK', customer.nik || '-'],
             ['Tempat', customer.birth_place || '-'],
-            ['Tanggal Lahir', customer.birth_date || '-'],
+            ['Tanggal Lahir', this.formatBirthDate(customer.birth_date)],
             ['Alamat', serviceConnection.address || '-'],
             ['No.WA Aktif', customer.phone || '-'],
             ['Email', customer.email || '-'],
@@ -506,5 +506,17 @@ export class PDFGeneratorService {
                 yPosition = 160;
             }
         });
+    }
+
+    private formatBirthDate(date: Date | string | null | undefined): string {
+        if (!date) return '-';
+        const parsed = date instanceof Date ? date : new Date(date);
+        if (Number.isNaN(parsed.getTime())) return '-';
+        return new Intl.DateTimeFormat('id-ID', {
+            day: '2-digit',
+            month: 'long',
+            year: 'numeric',
+            timeZone: 'Asia/Jakarta',
+        }).format(parsed);
     }
 }

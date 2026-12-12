@@ -50,6 +50,17 @@ export const deleteProject = asyncHandler(async (req: Request, res: Response): P
     await tx.detso_Project_Photo.deleteMany({
       where: { project_id: id },
     });
+
+    await tx.detso_Work_Schedule.updateMany({
+      where: {
+        project_id: id,
+        status: 'SCHEDULED',
+      },
+      data: {
+        status: 'CANCELLED',
+        updated_at: new Date(),
+      },
+    });
   });
 
   await Promise.all(

@@ -11,16 +11,19 @@ import { FormBottomSheetInput } from '@/src/components/global/form-bottom-sheet-
 import { FormDatePicker } from '@/src/components/global/date-picker';
 import { AsyncSelect } from '@/src/components/global/select-searchable';
 import { useT, useLanguageStore } from '@/src/features/i18n/store';
+import { useAuthStore } from '@/src/features/auth/store';
 import { useUpdateSchedule } from '@/src/features/schedule/hooks';
+import { projectService } from '@/src/features/project/service';
 import { userService } from '@/src/features/user/service';
 import { useTabBarHeight } from '@/src/hooks/use-tab-bar-height';
-import { Schedule } from '@/src/lib/types';
+import { Project, Schedule } from '@/src/lib/types';
 import { useThemeColor } from '@/src/lib/theme-colors';
 
 const buildEditScheduleSchema = (t: (key: string) => string) =>
   z.object({
     title: z.string().optional(),
     technician_id: z.string().min(1, t('validation.technicianRequired')),
+    project_id: z.string().optional(),
     start_time: z.date(),
     end_time: z.date().optional().nullable(),
     notes: z.string().optional(),
@@ -39,6 +42,9 @@ function EditScheduleSheetInner(
 ) {
   const { t } = useT();
   const locale = useLanguageStore((s) => s.locale);
+  const user = useAuthStore((s) => s.user);
+  const isOwner = user?.role === 'TENANT_OWNER';
+  const showProjectSelector = isOwner && !schedule?.ticket_id;
   const colors = useThemeColor();
   const updateMutation = useUpdateSchedule();
   const { contentPaddingBottom } = useTabBarHeight();
@@ -54,6 +60,7 @@ function EditScheduleSheetInner(
     defaultValues: {
       title: schedule?.title || '',
       technician_id: schedule?.technician_id || '',
+      project_id: schedule?.project_id || '',
       start_time: schedule?.start_time ? new Date(schedule.start_time) : new Date(),
       end_time: schedule?.end_time ? new Date(schedule.end_time) : undefined,
       notes: schedule?.notes || '',
@@ -66,6 +73,7 @@ function EditScheduleSheetInner(
       reset({
         title: schedule.title || '',
         technician_id: schedule.technician_id,
+        project_id: schedule.project_id || '',
         start_time: new Date(schedule.start_time),
         end_time: schedule.end_time ? new Date(schedule.end_time) : undefined,
         notes: schedule.notes || '',
@@ -94,6 +102,7 @@ function EditScheduleSheetInner(
         start_time: data.start_time.toISOString(),
         end_time: data.end_time?.toISOString() || null,
         notes: data.notes || null,
+        ...(showProjectSelector ? { project_id: data.project_id || null } : {}),
       };
 
       await updateMutation.mutateAsync({
@@ -135,6 +144,22 @@ function EditScheduleSheetInner(
         description: user.username,
       })),
       hasNextPage: response.data.pagination.hasNextPage,
+    };
+  };
+
+  const fetchProjects = async (search: string, page: number) => {
+    const response = await projectService.getAll({
+      page,
+      limit: 20,
+      search,
+    });
+
+    return {
+      data: (response.data.projects || []).map((proj: Project) => ({
+        value: proj.id,
+        label: proj.title,
+      })),
+      hasNextPage: Boolean(response.data.pagination?.hasNextPage),
     };
   };
 
@@ -199,6 +224,20 @@ function EditScheduleSheetInner(
             fetchOptions={fetchTechnicians}
             initialLabel={schedule?.technician?.full_name || schedule?.technician?.username || ''}
           />
+
+          {/* Project (Optional, Owner only) */}
+          {showProjectSelector && (
+            <AsyncSelect
+              key={`project-${schedule?.id}`}
+              control={control}
+              name="project_id"
+              label={t('schedule.form.project')}
+              placeholder={t('schedule.form.projectPlaceholder')}
+              fetchOptions={fetchProjects}
+              initialLabel={schedule?.project?.title || ''}
+              allowClear
+            />
+          )}
 
           {/* Start Date & Time */}
           <FormDatePicker

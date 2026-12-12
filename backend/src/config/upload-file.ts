@@ -41,9 +41,10 @@ const createStorage = (destination: string | ((req: Request, file: Express.Multe
                     if (typeof dest === 'string') {
                         const uploadDir = path.isAbsolute(dest) ? dest : path.join(__dirname, '../..', dest);
                         ensureDirectoryExists(uploadDir);
+                        cb(null, uploadDir);
+                    } else {
+                        cb(null, dest);
                     }
-                    
-                    cb(null, dest);
                 });
             },
             filename: (_req, file, cb) => {

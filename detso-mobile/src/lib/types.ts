@@ -223,6 +223,21 @@ export type ProjectDetailResponse = {
   };
 };
 
+export type ProjectScheduleSummary = {
+  id: string;
+  title: string;
+  start_time: string;
+  end_time: string | null;
+  status: ScheduleStatus;
+  notes: string | null;
+  technician_id: string;
+  technician?: {
+    id: string;
+    username: string;
+    full_name: string | null;
+  } | null;
+};
+
 export type Project = {
   id: string;
   tenant_id: string;
@@ -239,13 +254,23 @@ export type Project = {
     avatar: string | null;
   } | null;
   photos: ProjectPhoto[];
+  schedules?: ProjectScheduleSummary[];
 };
 
 export type ScheduleStatus = 'SCHEDULED' | 'COMPLETED' | 'CANCELLED';
 
+export type ScheduleProjectSummary = {
+  id: string;
+  title: string;
+  description: string;
+  status: ProjectStatus;
+  photo_count: number;
+};
+
 export type Schedule = {
   id: string;
   ticket_id?: string | null;
+  project_id?: string | null;
   technician_id: string;
   title?: string | null;
   start_time: string;
@@ -278,4 +303,5 @@ export type Schedule = {
       address: string | null;
     } | null;
   } | null;
+  project?: ScheduleProjectSummary | null;
 };

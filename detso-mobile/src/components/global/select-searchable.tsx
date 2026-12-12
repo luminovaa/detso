@@ -37,6 +37,8 @@ interface AsyncSelectProps<T extends FieldValues> {
   ) => Promise<{ data: SelectOption[]; hasNextPage: boolean }>;
   initialLabel?: string;
   highlightSearch?: boolean;
+  allowClear?: boolean;
+  disabled?: boolean;
   onSelectFullObject?: (item: SelectOption) => void;
 }
 
@@ -77,6 +79,8 @@ export const AsyncSelect = <T extends FieldValues>({
   fetchOptions,
   initialLabel = "",
   highlightSearch = false,
+  allowClear = false,
+  disabled = false,
   onSelectFullObject,
 }: AsyncSelectProps<T>) => {
   const { t } = useT();
@@ -182,10 +186,12 @@ export const AsyncSelect = <T extends FieldValues>({
 
           {/* TRIGGER DROPDOWN BUTTON */}
           <TouchableOpacity
-            onPress={handleOpenModal}
-            activeOpacity={0.85}
+            onPress={() => !disabled && handleOpenModal()}
+            activeOpacity={disabled ? 1 : 0.85}
+            disabled={disabled}
             className={cn(
               "flex-row items-center justify-between bg-background h-14 px-4 rounded-2xl border transition-colors mt-2",
+              disabled ? "opacity-60" : "",
               error ? "border-destructive bg-destructive/5" : "border-input",
             )}
           >
@@ -198,6 +204,18 @@ export const AsyncSelect = <T extends FieldValues>({
             >
               {(value ? selectedDisplayLabel || value : "") || resolvedPlaceholder}
             </Text>
+            {allowClear && !!value && !disabled && (
+              <TouchableOpacity
+                onPress={() => {
+                  onChange("");
+                  setSelectedDisplayLabel("");
+                }}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                className="mr-2"
+              >
+                <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+              </TouchableOpacity>
+            )}
             <Ionicons
               name="chevron-down-outline"
               size={20}

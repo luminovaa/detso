@@ -82,6 +82,8 @@ export function useGlobalEvents() {
 
   useEventBus(EVENTS.PROJECT.UPDATED, (data) => {
     qc.invalidateQueries({ queryKey: projectKeys.lists() });
+    qc.invalidateQueries({ queryKey: scheduleKeys.lists() });
+    qc.invalidateQueries({ queryKey: scheduleKeys.details() });
     if (data?.projectId) {
       qc.invalidateQueries({ queryKey: projectKeys.detail(data.projectId) });
     }
@@ -89,6 +91,20 @@ export function useGlobalEvents() {
 
   useEventBus(EVENTS.PROJECT.DELETED, () => {
     qc.invalidateQueries({ queryKey: projectKeys.lists() });
+    qc.invalidateQueries({ queryKey: scheduleKeys.lists() });
+    qc.invalidateQueries({ queryKey: scheduleKeys.details() });
+  });
+
+  useEventBus(EVENTS.SCHEDULE.CREATED, () => {
+    qc.invalidateQueries({ queryKey: projectKeys.all });
+  });
+
+  useEventBus(EVENTS.SCHEDULE.UPDATED, () => {
+    qc.invalidateQueries({ queryKey: projectKeys.all });
+  });
+
+  useEventBus(EVENTS.SCHEDULE.DELETED, () => {
+    qc.invalidateQueries({ queryKey: projectKeys.all });
   });
 
   // ── Tenant events ──────────────────────────────────────────────

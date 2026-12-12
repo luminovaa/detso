@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { TouchableOpacity, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Text } from '@/src/components/global/text';
 import { Schedule, ScheduleStatus } from '@/src/lib/types';
 import { HOUR_HEIGHT, TIME_LABEL_WIDTH, getBlockPosition } from '@/src/lib/calendar-utils';
@@ -83,12 +84,17 @@ export const ScheduleBlock = React.memo(function ScheduleBlock({ schedule, segme
         }}
       >
         {/* Title */}
-        <Text
-          numberOfLines={isSmall ? 1 : 2}
-          style={{ color: style.text, fontSize: 12, fontWeight: '600', lineHeight: 16 }}
-        >
-          {schedule.title || 'Untitled'}
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          {schedule.project_id ? (
+            <Ionicons name="folder-outline" size={12} color={style.text} />
+          ) : null}
+          <Text
+            numberOfLines={isSmall ? 1 : 2}
+            style={{ color: style.text, fontSize: 12, fontWeight: '600', lineHeight: 16, flex: 1 }}
+          >
+            {schedule.title || 'Untitled'}
+          </Text>
+        </View>
 
         {/* Time + Technician (only if enough space) */}
         {!isSmall && (

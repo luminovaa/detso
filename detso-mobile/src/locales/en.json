@@ -686,6 +686,9 @@
     "ticketLabel": "Related Ticket",
     "customerLabel": "Customer",
     "viewTicketBtn": "View Ticket Detail",
+    "projectLabel": "Related Project",
+    "viewProjectBtn": "View Project Detail",
+    "completeProjectToggle": "Mark project as completed too",
     "completeTitle": "Complete Schedule",
     "completePhotoLabel": "Upload Photo",
     "takePhoto": "Take Photo",
@@ -694,6 +697,7 @@
     "completeNotesPlaceholder": "Add notes about completion (optional)",
     "completeBtn": "Mark as Complete",
     "completeBtnWithTicket": "Complete & Resolve Ticket",
+    "completeBtnWithProject": "Complete & Save Documentation",
     "photoRequired": "Photo is required to complete ticket",
     "editBtn": "Edit",
     "deleteBtn": "Delete",
@@ -704,6 +708,8 @@
       "titlePlaceholder": "e.g. WiFi Installation",
       "technician": "Technician",
       "technicianPlaceholder": "Select technician",
+      "project": "Project (Optional)",
+      "projectPlaceholder": "Select project (optional)",
       "startTime": "Start Time",
       "endTime": "End Time",
       "endTimePlaceholder": "Optional",
@@ -1104,6 +1110,9 @@
     "photoCount": "{{count}} photos",
     "existingDocs": "Saved Photos",
     "newDocs": "Add New Photos (Optional)",
-    "markedDelete": "Marked for deletion"
+    "markedDelete": "Marked for deletion",
+    "schedulesSectionTitle": "Related Schedules",
+    "scheduleBtn": "Schedule",
+    "noSchedules": "No schedules for this project yet."
   }
 }

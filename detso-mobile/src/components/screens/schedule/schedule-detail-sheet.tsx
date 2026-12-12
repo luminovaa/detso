@@ -24,6 +24,7 @@ import { appendFormDataFile, appendFormDataFiles } from '@/src/lib/form-data';
 
 import { Schedule } from '@/src/lib/types';
 import { formatScheduleTime, getScheduleStatusVariant } from '@/src/lib/schedule-utils';
+import { getProjectStatusMeta } from '@/src/features/project/status-helpers';
 import { TICKET_PRIORITY_VARIANTS, TICKET_STATUS_VARIANTS } from '@/src/lib/ticket-constants';
 import { useThemeColor } from '@/src/lib/theme-colors';
 
@@ -55,6 +56,7 @@ function ScheduleDetailSheetInner(
   // Complete schedule state
   const [photos, setPhotos] = useState<string[]>([]);
   const [notes, setNotes] = useState('');
+  const [completeProject, setCompleteProject] = useState(false);
   const [isCompleting, setIsCompleting] = useState(false);
 
   // Reset state when schedule changes
@@ -62,12 +64,14 @@ function ScheduleDetailSheetInner(
     if (schedule) {
       setPhotos([]);
       setNotes('');
+      setCompleteProject(false);
     }
   }, [schedule?.id]);
 
   // Role-based access control
   const isOwnSchedule = schedule?.technician_id === user?.id;
   const isAdminOrOwner = user?.role === 'TENANT_OWNER' || user?.role === 'TENANT_ADMIN';
+  const canViewProject = user?.role === 'TENANT_OWNER' || user?.role === 'TENANT_TEKNISI';
   
   const canComplete = schedule?.status === 'SCHEDULED' && (isAdminOrOwner || isOwnSchedule);
   const canEdit = isAdminOrOwner && schedule?.status === 'SCHEDULED';
@@ -104,8 +108,29 @@ function ScheduleDetailSheetInner(
           formData,
         });
 
+      } else if (schedule.project_id) {
+        // Scenario B: Schedule with Project
+        // Upload multi-photo documentation to project gallery & optionally complete project
+        const formData = new FormData();
+        formData.append('status', 'COMPLETED');
+        formData.append('end_time', new Date().toISOString());
+        formData.append('complete_project', completeProject ? 'true' : 'false');
+
+        if (notes.trim()) {
+          formData.append('notes', notes.trim());
+        }
+
+        if (photos.length > 0) {
+          appendFormDataFiles(formData, 'photos', photos, `project-schedule-${schedule.id}`);
+        }
+
+        await completeSchedule.mutateAsync({
+          id: schedule.id,
+          formData,
+        });
+
       } else {
-        // Scenario B: Schedule without Ticket
+        // Scenario C: Schedule without Ticket or Project
         // Send FormData to schedule endpoint (supports photo upload)
         const formData = new FormData();
         formData.append('status', 'COMPLETED');
@@ -135,7 +160,7 @@ function ScheduleDetailSheetInner(
     } finally {
       setIsCompleting(false);
     }
-  }, [schedule, photos, notes, t, updateTicketStatus, completeSchedule, dismissSheet, onSuccess]);
+  }, [schedule, photos, notes, completeProject, t, updateTicketStatus, completeSchedule, dismissSheet, onSuccess]);
 
   const handleEdit = useCallback(() => {
     if (schedule) {
@@ -336,6 +361,55 @@ function ScheduleDetailSheetInner(
             </View>
           )}
 
+          {/* Project Info (if exists & visible to role) */}
+          {schedule.project && (
+            <View className="px-5 mt-5">
+              <View className="flex-row items-center gap-2 mb-3">
+                <Ionicons name="folder" size={16} color={colors.icon} />
+                <Text weight="semibold" className="text-sm text-foreground">
+                  {t('schedule.projectLabel')}
+                </Text>
+              </View>
+
+              <View className="bg-muted/30 border border-border/50 rounded-2xl p-4">
+                <Text weight="semibold" className="text-sm text-foreground mb-2">
+                  {schedule.project.title}
+                </Text>
+
+                <View className="flex-row items-center gap-2 mb-2">
+                  <Badge colorVariant={getProjectStatusMeta(schedule.project.status).variant}>
+                    {t(getProjectStatusMeta(schedule.project.status).labelKey)}
+                  </Badge>
+                  <Text className="text-xs text-muted-foreground">
+                    {t('project.photoCount', { count: schedule.project.photo_count })}
+                  </Text>
+                </View>
+
+                {schedule.project.description ? (
+                  <Text className="text-xs text-muted-foreground leading-4 mb-3" numberOfLines={2}>
+                    {schedule.project.description}
+                  </Text>
+                ) : null}
+
+                {canViewProject && (
+                  <Button
+                    variant="outline"
+                    className="mt-1"
+                    onPress={() => {
+                      dismissSheet();
+                      router.push(`/project/${schedule.project_id}/detail` as Href);
+                    }}
+                  >
+                    <View className="flex-row items-center gap-2">
+                      <Ionicons name="eye-outline" size={16} color={colors.primary} />
+                      <Text className="text-primary text-sm">{t('schedule.viewProjectBtn')}</Text>
+                    </View>
+                  </Button>
+                )}
+              </View>
+            </View>
+          )}
+
           {/* Complete Section (if SCHEDULED & has access) */}
           {canComplete && (
             <View className="mt-4">
@@ -345,6 +419,8 @@ function ScheduleDetailSheetInner(
                 setPhotos={setPhotos}
                 notes={notes}
                 setNotes={setNotes}
+                completeProject={completeProject}
+                setCompleteProject={setCompleteProject}
                 onComplete={handleComplete}
                 isLoading={isCompleting}
               />

@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { scheduleService } from './service';
 import { CreateWorkScheduleInput, ScheduleFilterInput, UpdateScheduleInput } from './schema';
+import { projectKeys } from '@/src/features/project/hooks';
 import { eventBus, EVENTS } from '@/src/lib/event-bus';
 import { showToast } from '@/src/components/global/toast';
 import { showErrorToast } from '@/src/lib/api-error';
@@ -45,6 +46,10 @@ export function useCreateSchedule() {
     mutationFn: (data: CreateWorkScheduleInput) => scheduleService.create(data),
     onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: scheduleKeys.lists() });
+      qc.invalidateQueries({ queryKey: projectKeys.all });
+      if (res?.data?.project_id) {
+        eventBus.emit(EVENTS.PROJECT.UPDATED, { projectId: res.data.project_id });
+      }
       eventBus.emit(EVENTS.SCHEDULE.CREATED, { scheduleId: res?.data?.id ?? '' });
       showToast.success(t('common.success'), t('schedule.createSuccess'));
     },
@@ -62,9 +67,13 @@ export function useUpdateSchedule() {
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: UpdateScheduleInput }) =>
       scheduleService.update(id, data),
-    onSuccess: (_res, { id }) => {
+    onSuccess: (res, { id }) => {
       qc.invalidateQueries({ queryKey: scheduleKeys.detail(id) });
       qc.invalidateQueries({ queryKey: scheduleKeys.lists() });
+      qc.invalidateQueries({ queryKey: projectKeys.all });
+      if (res?.data?.project_id) {
+        eventBus.emit(EVENTS.PROJECT.UPDATED, { projectId: res.data.project_id });
+      }
       eventBus.emit(EVENTS.SCHEDULE.UPDATED, { scheduleId: id });
       showToast.success(t('common.success'), t('schedule.updateSuccess'));
     },
@@ -83,6 +92,7 @@ export function useDeleteSchedule() {
     mutationFn: (id: string) => scheduleService.delete(id),
     onSuccess: (_res, id) => {
       qc.invalidateQueries({ queryKey: scheduleKeys.lists() });
+      qc.invalidateQueries({ queryKey: projectKeys.all });
       eventBus.emit(EVENTS.SCHEDULE.DELETED, { scheduleId: id });
       showToast.success(t('common.success'), t('schedule.deleteSuccess'));
     },
@@ -100,9 +110,13 @@ export function useCompleteSchedule() {
   return useMutation({
     mutationFn: ({ id, formData }: { id: string; formData: FormData }) =>
       scheduleService.complete(id, formData),
-    onSuccess: (_res, { id }) => {
+    onSuccess: (res, { id }) => {
       qc.invalidateQueries({ queryKey: scheduleKeys.detail(id) });
       qc.invalidateQueries({ queryKey: scheduleKeys.lists() });
+      qc.invalidateQueries({ queryKey: projectKeys.all });
+      if (res?.data?.project_id) {
+        eventBus.emit(EVENTS.PROJECT.UPDATED, { projectId: res.data.project_id });
+      }
       eventBus.emit(EVENTS.SCHEDULE.UPDATED, { scheduleId: id });
       showToast.success(t('common.success'), t('schedule.completeSuccess'));
     },

@@ -686,6 +686,9 @@
     "ticketLabel": "Tiket Terkait",
     "customerLabel": "Customer",
     "viewTicketBtn": "Lihat Detail Tiket",
+    "projectLabel": "Project Terkait",
+    "viewProjectBtn": "Lihat Detail Project",
+    "completeProjectToggle": "Tandai project juga selesai",
     "completeTitle": "Selesaikan Jadwal",
     "completePhotoLabel": "Upload Foto",
     "takePhoto": "Ambil Foto",
@@ -694,6 +697,7 @@
     "completeNotesPlaceholder": "Tambahkan catatan penyelesaian (opsional)",
     "completeBtn": "Tandai Selesai",
     "completeBtnWithTicket": "Selesaikan & Resolve Tiket",
+    "completeBtnWithProject": "Selesaikan & Simpan Dokumentasi",
     "photoRequired": "Foto wajib diupload untuk menyelesaikan tiket",
     "editBtn": "Edit",
     "deleteBtn": "Hapus",
@@ -704,6 +708,8 @@
       "titlePlaceholder": "Contoh: Instalasi WiFi",
       "technician": "Teknisi",
       "technicianPlaceholder": "Pilih teknisi",
+      "project": "Project (Opsional)",
+      "projectPlaceholder": "Pilih project (opsional)",
       "startTime": "Waktu Mulai",
       "endTime": "Waktu Selesai",
       "endTimePlaceholder": "Opsional",
@@ -1104,6 +1110,9 @@
     "photoCount": "{{count}} foto",
     "existingDocs": "Foto Tersimpan",
     "newDocs": "Tambah Foto Baru (Opsional)",
-    "markedDelete": "Akan dihapus"
+    "markedDelete": "Akan dihapus",
+    "schedulesSectionTitle": "Jadwal Terkait",
+    "scheduleBtn": "Jadwalkan",
+    "noSchedules": "Belum ada jadwal untuk project ini."
   }
 }

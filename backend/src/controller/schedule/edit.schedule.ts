@@ -1,45 +1,52 @@
 import { Request, Response } from 'express';
-import { asyncHandler, NotFoundError, ValidationError, AuthenticationError } from '../../utils/error-handler';
+import { Detso_Role, Prisma } from '@prisma/client';
+import {
+  asyncHandler,
+  AuthenticationError,
+  AuthorizationError,
+  NotFoundError,
+  ValidationError,
+} from '../../utils/error-handler';
 import { updateScheduleSchema } from './validation/validation.schedule';
 import { prisma } from '../../utils/prisma';
 import { responseData } from '../../utils/response-handler';
-import { getParam } from '../../utils/request.utils';
-import { deleteFile, getUploadedFileInfo } from '../../config/upload-file';
-import { generateFullUrl } from '../../utils/generate-full-url';
-import { formatWIB } from '../../utils/time-fromat';
+import { getParam, trimOrNull } from '../../utils/request.utils';
+import {
+  cleanupMulterFiles,
+  extractMulterFiles,
+  getUploadedFileInfo,
+  mapUploadedFiles,
+} from '../../config/upload-file';
+import { log } from '../../config/logger.config';
+import { PROJECT_MAX_TOTAL_PHOTOS } from '../project/project.helper';
+import { formatSchedule, SCHEDULE_INCLUDE } from './schedule.helper';
 
 export const editSchedule = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  // [NEW] 1. Ambil tenant_id
+  const rawImageFiles = extractMulterFiles(req, ['image']);
+  const rawPhotoFiles = extractMulterFiles(req, ['photos']);
+  const allRawFiles = [...rawImageFiles, ...rawPhotoFiles];
+  const cleanupAllFiles = () => cleanupMulterFiles(allRawFiles);
+
   const user = req.user;
   if (!user || !user.tenant_id) {
-      throw new AuthenticationError('Sesi tidak valid atau Tenant ID tidak ditemukan');
+    await cleanupAllFiles();
+    throw new AuthenticationError('Sesi tidak valid atau Tenant ID tidak ditemukan');
   }
   const tenant_id = user.tenant_id;
-
   const scheduleId = getParam(req.params.id);
 
-  // Handle file cleanup on error
-  const cleanupUploadedFile = async () => {
-    if (req.file) {
-      await deleteFile(req.file.path).catch(err =>
-        console.error('Gagal menghapus file:', err)
-      );
-    }
-  };
-
-  // Get uploaded file info if exists
-  let uploadedImage: { path: string; fileName: string; fullPath: string } | undefined;
-  if (req.file) {
-    uploadedImage = getUploadedFileInfo(req.file, 'storage/public/schedules');
-  }
+  const uploadedImage = rawImageFiles[0]
+    ? getUploadedFileInfo(rawImageFiles[0], 'storage/public/schedules')
+    : undefined;
+  const uploadedProjectPhotos = mapUploadedFiles(rawPhotoFiles, 'storage/public/projects');
 
   const validationResult = updateScheduleSchema.safeParse({
     ...req.body,
-    image: uploadedImage?.path
+    image: uploadedImage?.path,
   });
 
   if (!validationResult.success) {
-    await cleanupUploadedFile();
+    await cleanupAllFiles();
     throw new ValidationError('Validasi gagal', validationResult.error.issues);
   }
 
@@ -50,217 +57,297 @@ export const editSchedule = asyncHandler(async (req: Request, res: Response): Pr
     title,
     status,
     notes,
-    ticket_id,
-    image
+    ticket_id: rawTicketId,
+    project_id: rawProjectId,
+    complete_project,
+    image,
   } = validationResult.data;
 
-  // [NEW] 2. Cek Schedule (Wajib milik Tenant ini)
-  // Gunakan findFirst bukan findUnique agar bisa filter tenant_id
+  const normalizedTicketId = rawTicketId === undefined ? undefined : trimOrNull(rawTicketId);
+  const normalizedProjectId = rawProjectId === undefined ? undefined : trimOrNull(rawProjectId);
+
   const existingSchedule = await prisma.detso_Work_Schedule.findFirst({
-    where: { 
+    where: {
       id: scheduleId,
-      tenant_id: tenant_id // <--- Filter Tenant
+      tenant_id,
     },
     include: {
       technician: true,
-      ticket: true
-    }
+      ticket: true,
+      project: {
+        select: { id: true, deleted_at: true },
+      },
+    },
   });
 
   if (!existingSchedule) {
-    await cleanupUploadedFile();
+    await cleanupAllFiles();
     throw new NotFoundError('Schedule tidak ditemukan atau akses ditolak');
   }
 
-  // [NEW] 3. Validasi Teknisi Baru (Jika diubah, wajib milik Tenant ini)
+  if (user.role === Detso_Role.TENANT_TEKNISI) {
+    if (existingSchedule.technician_id !== user.id) {
+      await cleanupAllFiles();
+      throw new AuthorizationError('Anda hanya dapat menyelesaikan jadwal milik Anda sendiri');
+    }
+
+    const attemptsDisallowedFieldChange =
+      technician_id !== undefined ||
+      normalizedTicketId !== undefined ||
+      normalizedProjectId !== undefined ||
+      start_time !== undefined ||
+      title !== undefined ||
+      (status !== undefined && status !== 'COMPLETED');
+
+    if (attemptsDisallowedFieldChange) {
+      await cleanupAllFiles();
+      throw new AuthorizationError('Teknisi hanya diperbolehkan menandai jadwal selesai');
+    }
+  } else if (user.role === Detso_Role.TENANT_ADMIN) {
+    if (existingSchedule.project_id !== null || normalizedProjectId !== undefined) {
+      await cleanupAllFiles();
+      throw new AuthorizationError('Admin tidak memiliki akses ke jadwal project');
+    }
+  } else if (
+    normalizedProjectId !== undefined &&
+    normalizedProjectId !== existingSchedule.project_id &&
+    user.role !== Detso_Role.TENANT_OWNER
+  ) {
+    await cleanupAllFiles();
+    throw new AuthorizationError('Hanya Owner yang dapat menautkan jadwal ke project');
+  }
+
+  const effectiveTicketId =
+    normalizedTicketId !== undefined ? normalizedTicketId : existingSchedule.ticket_id;
+  const effectiveProjectId =
+    normalizedProjectId !== undefined ? normalizedProjectId : existingSchedule.project_id;
+
+  if (effectiveTicketId && effectiveProjectId) {
+    await cleanupAllFiles();
+    throw new ValidationError('Jadwal hanya dapat terhubung ke Tiket atau Project, tidak keduanya');
+  }
+
+  if (uploadedProjectPhotos.length > 0 && !effectiveProjectId) {
+    await cleanupAllFiles();
+    throw new ValidationError('Upload multi-foto hanya didukung untuk jadwal yang terhubung ke Project');
+  }
+
   if (technician_id && technician_id !== existingSchedule.technician_id) {
     const technician = await prisma.detso_User.findFirst({
-      where: { 
-        id: technician_id, 
-        tenant_id: tenant_id, // <--- Filter Tenant
-        deleted_at: null 
-      }
+      where: {
+        id: technician_id,
+        tenant_id,
+        deleted_at: null,
+      },
     });
 
     if (!technician) {
-      await cleanupUploadedFile();
+      await cleanupAllFiles();
       throw new NotFoundError('Teknisi tidak ditemukan di data perusahaan Anda');
     }
   }
 
-  // [NEW] 4. Validasi Tiket Baru (Jika diubah, wajib milik Tenant ini)
-  if (ticket_id !== undefined && ticket_id !== existingSchedule.ticket_id) {
-    if (ticket_id) {
+  if (normalizedTicketId !== undefined && normalizedTicketId !== existingSchedule.ticket_id) {
+    if (normalizedTicketId) {
       const ticket = await prisma.detso_Ticket.findFirst({
-        where: { 
-          id: ticket_id, 
-          tenant_id: tenant_id, // <--- Filter Tenant
-          deleted_at: null 
-        }
+        where: {
+          id: normalizedTicketId,
+          tenant_id,
+          deleted_at: null,
+        },
       });
 
       if (!ticket) {
-        await cleanupUploadedFile();
+        await cleanupAllFiles();
         throw new NotFoundError('Tiket tidak ditemukan');
       }
 
-      // Cek apakah tiket sudah memiliki schedule lain (di tenant ini)
       const existingTicketSchedule = await prisma.detso_Work_Schedule.findFirst({
-        where: { 
-          ticket_id: ticket_id,
-          tenant_id: tenant_id, // Safety check extra
-          id: { not: scheduleId }
-        }
+        where: {
+          ticket_id: normalizedTicketId,
+          tenant_id,
+          id: { not: scheduleId },
+        },
       });
 
       if (existingTicketSchedule) {
-        await cleanupUploadedFile();
+        await cleanupAllFiles();
         throw new ValidationError('Tiket sudah memiliki jadwal lain');
       }
     }
   }
 
-  // Update schedule & Relasi
-  const updatedSchedule = await prisma.$transaction(async (tx) => {
-    // Update data schedule utama
-    const schedule = await tx.detso_Work_Schedule.update({
-      where: { id: scheduleId },
-      data: {
-        title: title !== undefined ? title : undefined,
-        technician_id: technician_id !== undefined ? technician_id : undefined,
-        start_time: start_time ? new Date(start_time) : undefined,
-        end_time: end_time !== undefined ? (end_time ? new Date(end_time) : null) : undefined,
-        status: status !== undefined ? status : undefined,
-        notes: notes !== undefined ? notes : undefined,
-        ticket_id: ticket_id !== undefined ? ticket_id : undefined,
-        image: image !== undefined ? image : undefined,
-        updated_at: new Date()
-      },
-      include: {
-        technician: {
-          select: {
-            id: true,
-            username: true,
-            profile: {
-              select: { full_name: true }
-            }
-          }
+  if (normalizedProjectId !== undefined && normalizedProjectId !== existingSchedule.project_id) {
+    if (normalizedProjectId) {
+      const project = await prisma.detso_Project.findFirst({
+        where: {
+          id: normalizedProjectId,
+          tenant_id,
+          deleted_at: null,
         },
-        ticket: {
-            select: {
-                id: true,
-                title: true,
-                description: true,
-                priority: true,
-                status: true,
-                customer: {
-                    select: { id: true, name: true, phone: true }
-                }
-            }
-        } 
-      }
-    });
+      });
 
-    // Logika Sinkronisasi ke Tiket & History
-    // (Logika ini sebagian besar sama, tapi karena kita sudah validasi tenant_id di atas,
-    //  operasi update by ID di sini aman karena ID-nya sudah terverifikasi milik tenant)
-
-    // A. Jika Ticket ID berubah
-    if (ticket_id !== undefined && ticket_id !== existingSchedule.ticket_id) {
-      if (ticket_id) {
-        // Assign ke tiket baru
-        await tx.detso_Ticket.update({
-          where: { id: ticket_id },
-          data: {
-            assigned_to: technician_id || existingSchedule.technician_id,
-            updated_at: new Date()
-          }
-        });
-
-        await tx.detso_Ticket_History.create({
-          data: {
-            ticket_id: ticket_id,
-            action: 'ASSIGNED',
-            description: `Tiket ditugaskan kepada teknisi melalui update schedule`,
-            created_by: user.id,
-            created_at: new Date()
-          }
-        });
-      } 
-      
-      // Unassign dari tiket lama (jika ada)
-      if (existingSchedule.ticket_id) {
-        await tx.detso_Ticket.update({
-          where: { id: existingSchedule.ticket_id },
-          data: {
-            assigned_to: null,
-            updated_at: new Date()
-          }
-        });
+      if (!project) {
+        await cleanupAllFiles();
+        throw new NotFoundError('Project tidak ditemukan');
       }
     }
-    // B. Jika Ticket ID sama, tapi Teknisi berubah
-    else if (ticket_id === undefined || ticket_id === existingSchedule.ticket_id) {
-        // Pastikan ada tiket yang terkait
-        const currentTicketId = existingSchedule.ticket_id;
-        if (currentTicketId && technician_id && technician_id !== existingSchedule.technician_id) {
-             await tx.detso_Ticket.update({
-                where: { id: currentTicketId },
-                data: {
-                    assigned_to: technician_id,
-                    updated_at: new Date()
-                }
+  }
+
+  const needsProjectSync =
+    Boolean(effectiveProjectId) &&
+    (uploadedProjectPhotos.length > 0 || (status === 'COMPLETED' && Boolean(complete_project)));
+  const useSerializable = Boolean(effectiveProjectId && uploadedProjectPhotos.length > 0);
+
+  let updatedSchedule;
+  try {
+    updatedSchedule = await prisma.$transaction(
+      async (tx) => {
+        if (needsProjectSync && effectiveProjectId) {
+          const activeProject = await tx.detso_Project.findFirst({
+            where: {
+              id: effectiveProjectId,
+              tenant_id,
+              deleted_at: null,
+            },
+            include: {
+              photos: { select: { id: true } },
+            },
+          });
+
+          if (!activeProject) {
+            throw new NotFoundError('Project tidak ditemukan atau sudah dihapus');
+          }
+
+          if (uploadedProjectPhotos.length > 0) {
+            if (
+              activeProject.photos.length + uploadedProjectPhotos.length >
+              PROJECT_MAX_TOTAL_PHOTOS
+            ) {
+              throw new ValidationError(
+                `Maksimal total ${PROJECT_MAX_TOTAL_PHOTOS} foto dokumentasi per project`,
+              );
+            }
+
+            await tx.detso_Project_Photo.createMany({
+              data: uploadedProjectPhotos.map((photo) => ({
+                project_id: effectiveProjectId,
+                photo_url: photo.path,
+                uploaded_by: user.id,
+              })),
+            });
+          }
+
+          if (status === 'COMPLETED' && complete_project) {
+            await tx.detso_Project.update({
+              where: { id: effectiveProjectId },
+              data: {
+                status: 'COMPLETED',
+                updated_at: new Date(),
+              },
+            });
+          }
+        }
+
+        const schedule = await tx.detso_Work_Schedule.update({
+          where: { id: scheduleId },
+          data: {
+            title: title !== undefined ? trimOrNull(title) : undefined,
+            technician_id: technician_id !== undefined ? technician_id : undefined,
+            start_time: start_time ? new Date(start_time) : undefined,
+            end_time: end_time !== undefined ? (end_time ? new Date(end_time) : null) : undefined,
+            status: status !== undefined ? status : undefined,
+            notes: notes !== undefined ? trimOrNull(notes) : undefined,
+            ticket_id: normalizedTicketId !== undefined ? normalizedTicketId : undefined,
+            project_id: normalizedProjectId !== undefined ? normalizedProjectId : undefined,
+            image: image !== undefined ? image : undefined,
+            updated_at: new Date(),
+          },
+          include: SCHEDULE_INCLUDE,
+        });
+
+        if (normalizedTicketId !== undefined && normalizedTicketId !== existingSchedule.ticket_id) {
+          if (normalizedTicketId) {
+            await tx.detso_Ticket.update({
+              where: { id: normalizedTicketId },
+              data: {
+                assigned_to: technician_id || existingSchedule.technician_id,
+                updated_at: new Date(),
+              },
             });
 
             await tx.detso_Ticket_History.create({
-                data: {
-                  ticket_id: currentTicketId,
-                  action: 'ASSIGNED',
-                  description: `Teknisi diubah dari jadwal kerja`,
-                  created_by: user.id,
-                  created_at: new Date()
-                }
+              data: {
+                ticket_id: normalizedTicketId,
+                action: 'ASSIGNED',
+                description: 'Tiket ditugaskan kepada teknisi melalui update schedule',
+                created_by: user.id,
+                created_at: new Date(),
+              },
             });
+          }
+
+          if (existingSchedule.ticket_id) {
+            await tx.detso_Ticket.update({
+              where: { id: existingSchedule.ticket_id },
+              data: {
+                assigned_to: null,
+                updated_at: new Date(),
+              },
+            });
+          }
+        } else if (
+          normalizedTicketId === undefined ||
+          normalizedTicketId === existingSchedule.ticket_id
+        ) {
+          const currentTicketId = existingSchedule.ticket_id;
+          if (
+            currentTicketId &&
+            technician_id &&
+            technician_id !== existingSchedule.technician_id
+          ) {
+            await tx.detso_Ticket.update({
+              where: { id: currentTicketId },
+              data: {
+                assigned_to: technician_id,
+                updated_at: new Date(),
+              },
+            });
+
+            await tx.detso_Ticket_History.create({
+              data: {
+                ticket_id: currentTicketId,
+                action: 'ASSIGNED',
+                description: 'Teknisi diubah dari jadwal kerja',
+                created_by: user.id,
+                created_at: new Date(),
+              },
+            });
+          }
         }
-    }
 
-    // History Log untuk Perubahan Status Schedule
-    const activeTicketId = schedule.ticket_id || existingSchedule.ticket_id;
-    if (activeTicketId && status && status !== existingSchedule.status) {
-      await tx.detso_Ticket_History.create({
-        data: {
-          ticket_id: activeTicketId,
-          action: 'STATUS_CHANGED',
-          description: `Status schedule diubah menjadi ${status}`,
-          created_by: user.id,
-          created_at: new Date()
+        const activeTicketId = schedule.ticket_id || existingSchedule.ticket_id;
+        if (activeTicketId && status && status !== existingSchedule.status) {
+          await tx.detso_Ticket_History.create({
+            data: {
+              ticket_id: activeTicketId,
+              action: 'STATUS_CHANGED',
+              description: `Status schedule diubah menjadi ${status}`,
+              created_by: user.id,
+              created_at: new Date(),
+            },
+          });
         }
-      });
-    }
 
-    return schedule;
-  });
+        return schedule;
+      },
+      useSerializable ? { isolationLevel: Prisma.TransactionIsolationLevel.Serializable } : undefined,
+    );
+  } catch (error) {
+    log.error('Gagal memperbarui jadwal kerja', { scheduleId, error });
+    await cleanupAllFiles();
+    throw error;
+  }
 
-  // Format response konsisten dengan Schedule type di frontend
-  const data = {
-    id: updatedSchedule.id,
-    title: updatedSchedule.ticket ? updatedSchedule.ticket.title : updatedSchedule.title || updatedSchedule.notes,
-    technician_id: updatedSchedule.technician_id,
-    ticket_id: updatedSchedule.ticket_id || null,
-    start_time: formatWIB(updatedSchedule.start_time),
-    end_time: updatedSchedule.end_time ? formatWIB(updatedSchedule.end_time) : null,
-    status: updatedSchedule.status,
-    notes: updatedSchedule.notes,
-    image: generateFullUrl(updatedSchedule.image),
-    created_at: formatWIB(updatedSchedule.created_at),
-    updated_at: updatedSchedule.updated_at ? formatWIB(updatedSchedule.updated_at) : null,
-    technician: updatedSchedule.technician ? {
-      id: updatedSchedule.technician.id,
-      username: updatedSchedule.technician.username,
-      full_name: updatedSchedule.technician.profile?.full_name || 'N/A',
-    } : null,
-    ticket: updatedSchedule.ticket || null
-  };
-
-  responseData(res, 200, 'Schedule berhasil diperbarui', data);
+  responseData(res, 200, 'Schedule berhasil diperbarui', formatSchedule(updatedSchedule, user.role));
 });

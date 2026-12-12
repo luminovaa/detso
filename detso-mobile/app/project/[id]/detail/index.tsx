@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   View,
   ScrollView,
@@ -9,6 +9,7 @@ import {
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { Href, router, useLocalSearchParams } from "expo-router";
+import { BottomSheetModal } from "@gorhom/bottom-sheet";
 
 import { ScreenWrapper } from "@/src/components/global/screen-wrapper";
 import { GroupedSection } from "@/src/components/screens/dashboard/grouped-section";
@@ -17,6 +18,7 @@ import { Badge } from "@/src/components/global/badge";
 import { MultiPhotoPicker } from "@/src/components/global/multi-photo-picker";
 import { ImageViewer, ImageViewerImage } from "@/src/components/global/image-viewer";
 import { ProjectStatusSelector } from "@/src/components/screens/project/project-status-selector";
+import { CreateScheduleSheet } from "@/src/components/screens/schedule/create-schedule-sheet";
 
 import {
   useProject,
@@ -34,6 +36,7 @@ import {
 import { useLanguageStore, useT } from "@/src/features/i18n/store";
 import { useAuthStore } from "@/src/features/auth/store";
 import { formatRelativeTime } from "@/src/lib/format-date";
+import { formatScheduleTime, getScheduleStatusVariant } from "@/src/lib/schedule-utils";
 import { Project, ProjectStatus } from "@/src/lib/types";
 import { useThemeColor } from "@/src/lib/theme-colors";
 
@@ -43,7 +46,9 @@ export default function ProjectDetailScreen() {
   const colors = useThemeColor();
   const user = useAuthStore((s) => s.user);
   const canDeleteProject = user?.role === "TENANT_OWNER";
+  const isOwner = user?.role === "TENANT_OWNER";
   const { id } = useLocalSearchParams<{ id: string }>();
+  const createScheduleSheetRef = useRef<BottomSheetModal>(null);
 
   const { data: projectRes, isLoading } = useProject(id);
   const updateStatus = useUpdateProjectStatus();
@@ -59,6 +64,7 @@ export default function ProjectDetailScreen() {
   const [viewerIndex, setViewerIndex] = useState(0);
 
   const photos = useMemo(() => project?.photos || [], [project?.photos]);
+  const schedules = useMemo(() => project?.schedules || [], [project?.schedules]);
 
   const viewerImages = useMemo<ImageViewerImage[]>(
     () =>
@@ -290,6 +296,55 @@ export default function ProjectDetailScreen() {
             )}
           </View>
         </GroupedSection>
+
+        <GroupedSection
+          title={`${t("project.schedulesSectionTitle")} (${schedules.length})`}
+          actionLabel={isOwner ? t("project.scheduleBtn") : undefined}
+          onAction={isOwner ? () => createScheduleSheetRef.current?.present() : undefined}
+        >
+          <View className="p-4">
+            {schedules.length > 0 ? (
+              <View className="gap-3">
+                {schedules.map((sched) => (
+                  <View
+                    key={sched.id}
+                    className="p-3.5 rounded-xl bg-background border border-border"
+                  >
+                    <View className="flex-row items-center justify-between gap-2 mb-1.5">
+                      <Text weight="semibold" className="text-sm text-foreground flex-1" numberOfLines={1}>
+                        {sched.title || project.title}
+                      </Text>
+                      <Badge colorVariant={getScheduleStatusVariant(sched.status)}>
+                        {t(`schedule.status.${sched.status.toLowerCase()}`)}
+                      </Badge>
+                    </View>
+                    <View className="flex-row items-center gap-1.5 mb-1">
+                      <Ionicons name="time-outline" size={14} color={colors.textMuted} />
+                      <Text className="text-xs text-muted-foreground">
+                        {formatScheduleTime(sched.start_time, sched.end_time, locale as "en" | "id")}
+                      </Text>
+                    </View>
+                    <View className="flex-row items-center gap-1.5">
+                      <Ionicons name="person-outline" size={14} color={colors.textMuted} />
+                      <Text className="text-xs text-muted-foreground">
+                        {sched.technician?.full_name || sched.technician?.username || "-"}
+                      </Text>
+                    </View>
+                    {sched.notes ? (
+                      <Text className="text-xs text-muted-foreground mt-1.5" numberOfLines={2}>
+                        {sched.notes}
+                      </Text>
+                    ) : null}
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <Text className="text-sm text-muted-foreground italic text-center py-4">
+                {t("project.noSchedules")}
+              </Text>
+            )}
+          </View>
+        </GroupedSection>
       </ScrollView>
 
       <View className="border-t border-border bg-background pt-3 pb-2">
@@ -323,6 +378,13 @@ export default function ProjectDetailScreen() {
         initialIndex={viewerIndex}
         onClose={() => setViewerVisible(false)}
       />
+
+      {isOwner && (
+        <CreateScheduleSheet
+          ref={createScheduleSheetRef}
+          defaultProject={{ id: project.id, title: project.title }}
+        />
+      )}
     </ScreenWrapper>
   );
 }
